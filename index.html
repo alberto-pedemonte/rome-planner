@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F8FAFD">
+<title>Roma travel planner</title>
+<meta name="claude:search" content="A mobile trip planner for eight days in Rome, 26 December to 2 January. It shows a plan for each day split into morning, afternoon and evening, a calendar grid of the whole trip, a list of extra ideas, places to eat and a sketch map. Activities can be moved between days and parts of the day. White and blue Material-style itinerary app.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Outfit:wght@400;500;600&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: phone-first one-hand app. Quiet white cards floating on a pale blue-grey ground, lots of air,
+   one bold element: the big day headline. Blue is the only action colour; amber marks food. */
+:root{
+  color-scheme:light;
+  --bg:#F4F7FB; --surface:#FFFFFF; --line:#E3E9F2; --ink:#0F1B2D; --muted:#64728A;
+  --blue:#1F6FEB; --blue-dark:#1554B8; --blue-soft:#E9F1FE; --amber:#A65F00; --amber-soft:#FFF3DC;
+  --display:"Outfit","DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:"DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r:22px; --shadow:0 1px 2px rgba(15,27,45,.04),0 8px 24px rgba(15,27,45,.05);
+  --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px); --sb:env(safe-area-inset-bottom,0px); --st:env(safe-area-inset-top,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 var(--body);display:flex;flex-direction:column;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance}
+
+header{flex:none;display:flex;align-items:center;gap:12px;padding:calc(12px + var(--st)) calc(20px + var(--sr)) 10px calc(20px + var(--sl));background:var(--bg)}
+header h1{font-size:22px;font-weight:600;letter-spacing:-.01em;flex:1;min-width:0;line-height:1.15}
+header h1 small{display:block;font:400 13px var(--body);color:var(--muted);letter-spacing:0;margin-top:2px}
+
+.btn{border:0;background:var(--blue-soft);border-radius:999px;padding:0 18px;min-height:44px;font-weight:500;font-size:15px;color:var(--blue-dark);white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.btn.primary{background:var(--blue);color:#fff}
+.btn.ghost{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+.btn.small{min-height:40px;padding:0 16px;font-size:14px}
+.btn.danger{background:transparent;color:#B3261E}
+.btn:active{transform:scale(.97)}
+
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px calc(20px + var(--sr)) 32px calc(20px + var(--sl))}
+.wrap{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+
+nav{flex:none;background:rgba(255,255,255,.92);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-top:1px solid var(--line);display:flex;justify-content:center;padding:8px calc(8px + var(--sr)) calc(8px + var(--sb)) calc(8px + var(--sl))}
+nav button{flex:1;max-width:120px;min-height:52px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11.5px;font-weight:500;color:var(--muted)}
+nav button span{width:56px;height:30px;border-radius:999px;display:grid;place-items:center;transition:background .15s}
+nav button svg{width:22px;height:22px;fill:currentColor}
+nav button[aria-current="true"]{color:var(--blue-dark)}
+nav button[aria-current="true"] span{background:var(--blue-soft)}
+
+/* day strip */
+.daybar{position:sticky;top:0;z-index:2;background:linear-gradient(var(--bg) 85%,transparent);margin:0 -20px;padding:4px 20px 10px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:2px 0;scrollbar-width:none;scroll-snap-type:x proximity}
+.chips::-webkit-scrollbar{display:none}
+.daybar .chips{margin:0 -20px;padding:2px 20px}
+.chips.wrapping{flex-wrap:wrap;overflow:visible}
+.chip{flex:none;border:0;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);border-radius:999px;padding:0 16px;min-height:40px;font-size:14px;font-weight:500;color:var(--muted);scroll-snap-align:start}
+.chip[aria-pressed="true"]{background:var(--ink);box-shadow:none;color:#fff}
+.chip:disabled{opacity:.4}
+.chip.day{display:flex;flex-direction:column;align-items:center;justify-content:center;width:52px;min-height:68px;padding:0;border-radius:18px;line-height:1.15;gap:1px}
+.chip.day b{font:600 20px var(--display);color:var(--ink)}
+.chip.day i{font-style:normal;font-size:11px}
+.chip.day[aria-pressed="true"]{background:var(--blue)}
+.chip.day[aria-pressed="true"] b{color:#fff}
+.chip.day.today:not([aria-pressed="true"]){box-shadow:inset 0 0 0 2px var(--blue)}
+
+.dayhead h2{font-size:34px;font-weight:600;letter-spacing:-.02em;line-height:1.05}
+.dayhead h2 span{color:var(--muted);font-weight:400}
+.dayhead p{margin:8px 0 0;font-size:14.5px;color:var(--muted);max-width:60ch}
+
+.part{display:flex;flex-direction:column;gap:10px}
+.part h3{font:500 13px var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:10px}
+.part h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.list{display:flex;flex-direction:column;gap:12px}
+
+.card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:18px;display:flex;gap:14px;align-items:flex-start}
+.card input[type=checkbox]{appearance:none;-webkit-appearance:none;width:26px;height:26px;margin:0;border-radius:50%;border:2px solid #B9C4D6;flex:none;background:var(--surface) center/16px no-repeat;transition:background-color .15s,border-color .15s}
+.card input[type=checkbox]:checked{background-color:var(--blue);border-color:var(--blue);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.card .body{flex:1;min-width:0}
+.card .t{font:500 18px/1.25 var(--display);letter-spacing:-.005em;overflow-wrap:anywhere}
+.card.done .t{text-decoration:line-through;color:var(--muted)}
+.card.done .note,.card.done details{opacity:.6}
+.meta{font-size:13.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px}
+.tag{background:var(--blue-soft);color:var(--blue-dark);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:500}
+.tag.food{background:var(--amber-soft);color:var(--amber)}
+.tag.time{background:var(--ink);color:#fff;font-variant-numeric:tabular-nums}
+.note{font-size:14.5px;margin:10px 0 0;color:#3A475A}
+details.guide{margin-top:12px;background:var(--bg);border-radius:14px}
+details.guide summary{list-style:none;cursor:pointer;min-height:44px;padding:0 14px;display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--blue-dark)}
+details.guide summary::-webkit-details-marker{display:none}
+details.guide summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .15s}
+details.guide[open] summary::after{transform:rotate(-135deg) translate(-2px,-2px)}
+details.guide p{margin:0;padding:0 14px 14px;font-size:14px;color:#3A475A}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.empty{border:1.5px dashed #CCD6E4;border-radius:var(--r);padding:16px 18px;color:var(--muted);font-size:14.5px}
+.info{font-size:14.5px;color:var(--muted);margin:0}
+.info.amber{background:var(--amber-soft);color:#6B4100;border-radius:14px;padding:12px 14px}
+
+/* calendar */
+.cal{display:grid;grid-template-columns:34px repeat(3,minmax(0,1fr));gap:6px;font-size:12.5px}
+.cal .hd{font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;font-size:11px;text-align:center;padding-bottom:2px}
+.cal .dayl{display:flex;flex-direction:column;align-items:center;padding-top:8px;line-height:1.15;color:var(--muted);font-size:11px}
+.cal .dayl b{font:600 20px var(--display);color:var(--ink)}
+.cal .dayl.today b{background:var(--blue);color:#fff;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:17px;margin:1px 0}
+.cal .cell{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:5px;display:flex;flex-direction:column;gap:4px;min-height:60px}
+.cal .ev{border:0;text-align:left;background:var(--blue-soft);color:#123E7C;border-radius:10px;padding:6px 7px;font-size:12px;line-height:1.25;font-weight:500;overflow-wrap:break-word;-webkit-hyphens:auto;hyphens:auto}
+.cal .ev.food{background:var(--amber-soft);color:#6B4100}
+.cal .ev.done{opacity:.5;text-decoration:line-through}
+.cal .add{border:0;background:none;color:#A3B0C4;font-size:20px;line-height:1;min-height:28px;border-radius:10px;margin-top:auto}
+
+/* forms */
+.field{display:flex;flex-direction:column;gap:6px;font-size:13.5px;color:var(--muted)}
+.field input,.field select,.field textarea,.search{border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px;padding:0 14px;min-height:48px;background:var(--surface);color:var(--ink);width:100%;font-size:16px;-webkit-appearance:none;appearance:none}
+.search{border-radius:999px;padding:0 20px;box-shadow:var(--shadow)}
+.field input:focus,.field select:focus,.search:focus{outline:0;box-shadow:inset 0 0 0 2px var(--blue)}
+form.add{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:18px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));margin-top:10px}
+form.add .full{grid-column:1/-1}
+details.more>summary{cursor:pointer;font-weight:500;color:var(--blue-dark);min-height:44px;display:flex;align-items:center;list-style:none}
+details.more>summary::-webkit-details-marker{display:none}
+details.more>summary::before{content:"+";font-size:22px;margin-right:8px;line-height:1}
+
+/* sheet */
+dialog{border:0;margin:auto auto 0;width:100%;max-width:560px;max-height:88%;border-radius:28px 28px 0 0;padding:10px calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl));color:var(--ink);background:var(--surface);overflow-y:auto}
+dialog::before{content:"";display:block;width:40px;height:4px;border-radius:2px;background:#D2DAE6;margin:0 auto 16px}
+dialog[open]{animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+dialog::backdrop{background:rgba(15,27,45,.4)}
+dialog h2{font-size:22px;font-weight:600;letter-spacing:-.01em;margin-bottom:4px}
+dialog .sec{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:20px 0 10px}
+dialog .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:24px}
+dialog textarea{width:100%;min-height:96px;border:0;box-shadow:inset 0 0 0 1px var(--line);border-radius:14px;padding:12px;font:13px ui-monospace,Menlo,monospace}
+dialog .pick{display:flex;flex-direction:column;gap:8px}
+dialog .pick button{border:0;background:var(--bg);border-radius:14px;min-height:48px;padding:8px 14px;text-align:left;font-weight:500}
+
+#toast{position:fixed;left:50%;bottom:calc(96px + var(--sb));transform:translate(-50%,8px);background:var(--ink);color:#fff;padding:12px 18px;border-radius:999px;font-size:14.5px;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100vw - 32px);z-index:9;text-align:center}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* map */
+.mapbox{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.mapbox svg{display:block;width:100%;height:auto;max-height:64vh;background:#EEF3F9}
+.pin{cursor:pointer;stroke:#fff;stroke-width:2}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+
+@media (min-width:760px){
+  header{padding-top:20px} header h1{font-size:26px}
+  nav{order:-1;border-top:0;border-bottom:1px solid var(--line);background:var(--bg)} header{order:-2}
+  dialog{margin:auto;border-radius:28px;padding-bottom:24px} dialog::before{display:none}
+  #toast{bottom:32px} .cal{font-size:13.5px;grid-template-columns:56px repeat(3,minmax(0,1fr))} .wrap{max-width:760px}
+}
+/* ===== Material Design 3 for every interactive element (tokens, then components) ===== */
+:root{
+  --md-sys-color-primary:#0B57D0; --md-sys-color-on-primary:#FFFFFF;
+  --md-sys-color-primary-container:#D3E3FD; --md-sys-color-on-primary-container:#041E49;
+  --md-sys-color-secondary-container:#C2E7FF; --md-sys-color-on-secondary-container:#001D35;
+  --md-sys-color-surface:#F8FAFD; --md-sys-color-surface-container-lowest:#FFFFFF; --md-sys-color-surface-container-low:#F2F6FC;
+  --md-sys-color-surface-container:#EDF2FA; --md-sys-color-surface-container-high:#E6ECF5; --md-sys-color-surface-container-highest:#DFE5EE;
+  --md-sys-color-on-surface:#1B1F26; --md-sys-color-on-surface-variant:#434A57;
+  --md-sys-color-outline:#737A87; --md-sys-color-outline-variant:#C3C9D4;
+  --md-sys-color-inverse-surface:#2F3237; --md-sys-color-inverse-on-surface:#EFF1F6; --md-sys-color-inverse-primary:#A8C7FA;
+  --md-sys-color-error:#B3261E; --md-sys-color-scrim:#000000;
+  --md-sys-shape-corner-extra-small:4px; --md-sys-shape-corner-small:8px; --md-sys-shape-corner-medium:12px;
+  --md-sys-shape-corner-large:16px; --md-sys-shape-corner-extra-large:28px; --md-sys-shape-corner-full:9999px;
+  --md-label:"Roboto",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --md-ease:cubic-bezier(.2,0,0,1);
+  --bg:var(--md-sys-color-surface); --blue:var(--md-sys-color-primary); --blue-dark:var(--md-sys-color-primary); --blue-soft:var(--md-sys-color-primary-container);
+  --ink:var(--md-sys-color-on-surface); --line:var(--md-sys-color-outline-variant); --tf-bg:var(--md-sys-color-surface-container-lowest);
+}
+:focus-visible{outline:2px solid var(--md-sys-color-primary);outline-offset:2px}
+
+/* state layer + ripple, shared */
+.btn,.chip,nav button,.cal .ev,.cal .add,dialog .pick button,details.guide summary,details.more>summary{position:relative;overflow:hidden;isolation:isolate}
+.btn::after,.chip::after,.cal .ev::after,.cal .add::after,dialog .pick button::after,details.guide summary::before,details.more>summary::after{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .15s var(--md-ease);pointer-events:none;border:0;width:auto;height:auto;transform:none;margin:0}
+@media (hover:hover){.btn:hover::after,.chip:hover::after,.cal .ev:hover::after,.cal .add:hover::after,dialog .pick button:hover::after,details.guide summary:hover::before,details.more>summary:hover::after{opacity:.08}}
+.btn:active::after,.chip:active::after,.cal .ev:active::after,.cal .add:active::after,dialog .pick button:active::after,details.guide summary:active::before,details.more>summary:active::after{opacity:.1}
+.ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.14;transform:scale(0);animation:ripple .45s var(--md-ease) forwards;pointer-events:none;z-index:-1}
+@keyframes ripple{to{transform:scale(1);opacity:0}}
+
+/* buttons: label-large, 40dp container, full shape */
+.btn,.btn.small{min-height:40px;padding:0 24px;border-radius:var(--md-sys-shape-corner-full);font:500 14px/20px var(--md-label);letter-spacing:.1px;box-shadow:none;border:0;gap:8px}
+.btn{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}             /* filled tonal */
+.btn.primary{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)}                             /* filled */
+.btn.ghost{background:transparent;color:var(--md-sys-color-primary);box-shadow:inset 0 0 0 1px var(--md-sys-color-outline)} /* outlined */
+.btn.text{background:transparent;color:var(--md-sys-color-primary);padding:0 12px}                                    /* text */
+.btn.danger{background:transparent;color:var(--md-sys-color-error);padding:0 12px}
+.btn:active{transform:none}
+.btn svg{width:18px;height:18px;fill:currentColor;margin-left:-8px}
+.actions{gap:8px;align-items:center}
+
+/* filter chips: 32dp, small shape, check icon when selected */
+.chip{min-height:32px;padding:0 16px;border-radius:var(--md-sys-shape-corner-small);background:transparent;box-shadow:inset 0 0 0 1px var(--md-sys-color-outline-variant);color:var(--md-sys-color-on-surface-variant);font:500 14px/20px var(--md-label);letter-spacing:.1px;display:inline-flex;align-items:center;gap:8px;margin:8px 0;overflow:hidden}
+.chip::after{border-radius:inherit}
+.chip[aria-pressed="true"]{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container);box-shadow:none;padding-left:8px}
+.chip[aria-pressed="true"]:not(.day)::before{content:"";width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z'/%3E%3C/svg%3E") center/contain no-repeat}
+.chip:disabled{opacity:.38}
+.chips{gap:8px;padding:0}
+.chips.wrapping{gap:0 8px}
+/* day selector: same chip family, taller, large shape */
+.chip.day{width:52px;min-height:64px;margin:4px 0;padding:0;gap:0;flex-direction:column;border-radius:var(--md-sys-shape-corner-large);background:transparent}
+.chip.day b{font:500 20px/24px var(--display);color:var(--md-sys-color-on-surface)}
+.chip.day i{font:500 11px/16px var(--md-label);letter-spacing:.5px}
+.chip.day[aria-pressed="true"]{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary);padding:0}
+.chip.day[aria-pressed="true"] b{color:var(--md-sys-color-on-primary)}
+.chip.day.today:not([aria-pressed="true"]){box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
+
+/* checkbox: 18dp box in a 48dp target */
+.cb{flex:none;width:48px;height:48px;margin:-12px -12px -12px -14px;display:grid;place-items:center;border-radius:50%;position:relative;cursor:pointer}
+.cb input{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.cb span{width:18px;height:18px;border-radius:2px;border:2px solid var(--md-sys-color-on-surface-variant);display:block;transition:background-color .15s var(--md-ease),border-color .15s var(--md-ease);background:center/18px no-repeat}
+.cb input:checked+span{background-color:var(--md-sys-color-primary);border-color:var(--md-sys-color-primary);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9.5 17.3 4.7 12.5l1.8-1.8 3 3 8-8 1.8 1.8z' fill='%23fff'/%3E%3C/svg%3E")}
+.cb:active{background:rgba(11,87,208,.1)}
+.cb input:focus-visible+span{outline:2px solid var(--md-sys-color-primary);outline-offset:3px}
+
+/* navigation bar: 80dp, 64x32 active indicator, label-medium */
+nav{background:var(--md-sys-color-surface-container);border-top:0;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0 calc(8px + var(--sr)) var(--sb) calc(8px + var(--sl))}
+nav button{min-height:80px;max-width:none;gap:4px;padding:12px 0 16px;font:500 12px/16px var(--md-label);letter-spacing:.5px;color:var(--md-sys-color-on-surface-variant);overflow:visible}
+nav button span{width:64px;height:32px;border-radius:var(--md-sys-shape-corner-full);position:relative;overflow:hidden;transition:background-color .2s var(--md-ease)}
+nav button svg{width:24px;height:24px}
+nav button[aria-current="true"]{color:var(--md-sys-color-on-surface);font-weight:700}
+nav button[aria-current="true"] span{background:var(--md-sys-color-secondary-container);color:var(--md-sys-color-on-secondary-container)}
+nav button:active span{background:var(--md-sys-color-surface-container-highest)}
+nav button[aria-current="true"]:active span{background:var(--md-sys-color-secondary-container)}
+
+/* outlined text fields: 56dp, extra-small shape, floating label */
+.tf{position:relative;display:block}
+.tf input,.tf select{width:100%;height:56px;border:0;border-radius:var(--md-sys-shape-corner-extra-small);box-shadow:inset 0 0 0 1px var(--md-sys-color-outline);background:transparent;color:var(--md-sys-color-on-surface);font:400 16px/24px var(--md-label);letter-spacing:.5px;padding:0 16px;-webkit-appearance:none;appearance:none;outline:0}
+.tf select{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m7 10 5 5 5-5z' fill='%23434A57'/%3E%3C/svg%3E") right 12px center/24px no-repeat}
+.tf span{position:absolute;left:12px;top:16px;padding:0 4px;background:var(--tf-bg);color:var(--md-sys-color-on-surface-variant);font:400 16px/24px var(--md-label);letter-spacing:.5px;pointer-events:none;transform-origin:left top;transition:transform .15s var(--md-ease),color .15s var(--md-ease)}
+.tf input:focus,.tf select:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
+.tf input:focus+span,.tf input:not(:placeholder-shown)+span,.tf.up span{transform:translateY(-28px) scale(.75)}
+.tf input:focus+span,.tf select:focus+span{color:var(--md-sys-color-primary)}
+form.add{gap:20px 16px;--tf-bg:var(--surface)}
+dialog{--tf-bg:var(--md-sys-color-surface-container-low)}
+
+/* search bar: 56dp, full shape, tonal container */
+.searchbar{display:flex;align-items:center;gap:16px;height:56px;padding:0 16px;border-radius:var(--md-sys-shape-corner-full);background:var(--md-sys-color-surface-container-high);color:var(--md-sys-color-on-surface-variant)}
+.searchbar svg{width:24px;height:24px;fill:currentColor;flex:none}
+.searchbar input{flex:1;min-width:0;border:0;background:none;outline:0;height:100%;font:400 16px/24px var(--md-label);letter-spacing:.5px;color:var(--md-sys-color-on-surface);-webkit-appearance:none;appearance:none}
+.searchbar input::placeholder{color:var(--md-sys-color-on-surface-variant)}
+.searchbar:focus-within{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
+
+/* expanders behave as text buttons / list rows */
+details.guide{background:var(--md-sys-color-surface-container-low);border-radius:var(--md-sys-shape-corner-medium);overflow:hidden}
+details.guide summary{min-height:48px;padding:0 16px;font:500 14px/20px var(--md-label);letter-spacing:.1px;color:var(--md-sys-color-primary)}
+details.more>summary{min-height:40px;padding:0 16px 0 12px;border-radius:var(--md-sys-shape-corner-full);display:inline-flex;font:500 14px/20px var(--md-label);letter-spacing:.1px;color:var(--md-sys-color-primary)}
+details.more>summary::before{font-size:20px;margin-right:8px}
+
+/* calendar events: tonal, small shape */
+.cal .ev{border-radius:var(--md-sys-shape-corner-small);background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container);font-family:var(--md-label)}
+.cal .ev.food{background:var(--amber-soft);color:#6B4100}
+.cal .add{min-height:32px;border-radius:var(--md-sys-shape-corner-full);color:var(--md-sys-color-on-surface-variant)}
+
+/* modal bottom sheet: extra-large top corners, drag handle, 32% scrim */
+dialog{background:var(--md-sys-color-surface-container-low);border-radius:var(--md-sys-shape-corner-extra-large) var(--md-sys-shape-corner-extra-large) 0 0;padding-top:0}
+dialog::before{width:32px;height:4px;border-radius:2px;background:var(--md-sys-color-on-surface-variant);opacity:.4;margin:22px auto}
+dialog::backdrop{background:rgba(0,0,0,.32)}
+dialog[open]{animation:up .4s cubic-bezier(.05,.7,.1,1)}
+@keyframes up{from{transform:translateY(100%)}}
+dialog .row{gap:8px;align-items:center}
+dialog .pick{gap:0;margin:0 -20px}
+dialog .pick button{background:none;border-radius:0;min-height:56px;padding:8px 24px;font:400 16px/24px var(--md-label);letter-spacing:.5px;color:var(--md-sys-color-on-surface)}
+dialog textarea{border-radius:var(--md-sys-shape-corner-extra-small);box-shadow:inset 0 0 0 1px var(--md-sys-color-outline);background:transparent;outline:0}
+dialog textarea:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
+
+/* snackbar: inverse surface, extra-small shape */
+#toast{left:calc(16px + var(--sl));right:calc(16px + var(--sr));bottom:calc(96px + var(--sb));transform:translateY(8px);max-width:560px;margin:0 auto;min-height:48px;display:flex;align-items:center;padding:12px 16px;border-radius:var(--md-sys-shape-corner-extra-small);background:var(--md-sys-color-inverse-surface);color:var(--md-sys-color-inverse-on-surface);font:400 14px/20px var(--md-label);letter-spacing:.25px;text-align:left;box-shadow:0 3px 8px rgba(0,0,0,.2)}
+#toast.on{transform:none}
+
+@media (min-width:760px){
+  nav{background:var(--md-sys-color-surface);border-bottom:1px solid var(--md-sys-color-outline-variant)}
+  nav button{max-width:120px}
+  dialog{border-radius:var(--md-sys-shape-corner-extra-large);padding-top:24px} dialog::before{display:none}
+  dialog[open]{animation:none}
+  #toast{bottom:24px}
+}
+/* day selector: one row of 8 equal columns, flush with the cards */
+.daybar{margin:0;padding:4px 0 12px;background:linear-gradient(var(--bg) 88%,transparent)}
+.days{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px;background:var(--md-sys-color-surface-container);border-radius:var(--md-sys-shape-corner-extra-large);padding:4px}
+.dayb{position:relative;border:0;background:none;min-height:56px;padding:0;border-radius:24px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--md-sys-color-on-surface-variant);transition:background-color .2s var(--md-ease),color .2s var(--md-ease)}
+.dayb i{font:500 11px/14px var(--md-label);font-style:normal;letter-spacing:.4px}
+.dayb b{font:500 18px/22px var(--display);color:var(--md-sys-color-on-surface);font-variant-numeric:tabular-nums}
+.dayb[aria-pressed="true"]{background:var(--md-sys-color-primary);color:var(--md-sys-color-on-primary)}
+.dayb[aria-pressed="true"] b{color:var(--md-sys-color-on-primary)}
+.dayb.today:not([aria-pressed="true"])::after{content:"";position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:var(--md-sys-color-primary)}
+.dayb:active:not([aria-pressed="true"]){background:var(--md-sys-color-surface-container-highest)}
+.gm{display:flex;flex-direction:column;gap:12px;background:var(--md-sys-color-surface-container-low);border-radius:var(--md-sys-shape-corner-large);padding:16px}
+.gm p{margin:0;font-size:14.5px;color:var(--md-sys-color-on-surface-variant)}
+.gm .actions{margin:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Roma<small>26 Dec – 2 Jan · Via Alessandria</small></h1>
+  <button class="btn" id="shareBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2 .8L8.9 12.7a3 3 0 0 0 0-1.4L16 7.2A3 3 0 1 0 15 5c0 .2 0 .5.1.7L8 9.8a3 3 0 1 0 0 4.4l7.1 4.1-.1.7a3 3 0 1 0 3-3z"/></svg>Share</button>
+</header>
+<main><div class="wrap" id="view"></div></main>
+<nav id="nav"></nav>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+// ---------- data ----------
+const DAYS=[["Sat","26","Dec"],["Sun","27","Dec"],["Mon","28","Dec"],["Tue","29","Dec"],["Wed","30","Dec"],["Thu","31","Dec"],["Fri","1","Jan"],["Sat","2","Jan"]];
+const DAY_NOTES={
+ 0:"Santo Stefano, a public holiday: Vatican Museums closed, many shops shut.",
+ 1:"Sunday: Porta Portese market runs only today. Vatican Museums are free on the last Sunday of the month (open mornings, very long queues).",
+ 2:"Monday: many museums are closed (Galleria Borghese, MACRO, Capitoline area state museums vary).",
+ 5:"New Year's Eve: public transport and restaurants run special hours. Book dinner ahead.",
+ 6:"New Year's Day: Colosseum, Vatican Museums and most museums are closed. Good day for walks.",
+};
+const PARTS=["Morning","Afternoon","Evening"];
+const CATS={culture:"Culture",local:"Neighbourhood",nature:"Outdoors",food:"Food",transit:"Getting around"};
+const HOME={title:"Home, Via Alessandria",lat:41.9125,lng:12.5010};
+// a(id,title,area,cat,duration,note,lat,lng,day,part)
+const A=(id,title,area,cat,dur,note,lat,lng,day=null,part=0)=>({id,title,area,cat,dur,note,lat,lng,day,part,time:"",done:false});
+const SEED=[
+ A("s1","Settle in, walk to Quartiere Coppedè","Trieste, 10 min walk","local","1.5 h","Fairy-tale Art Nouveau buildings around Piazza Mincio. Easy first stroll from home.",41.9189,12.5019,0,1),
+ A("s2","Villa Torlonia park","Nomentano","nature","1 h","Park with the Casina delle Civette. Museums inside may be closed today; the park is free.",41.9144,12.5115,0,1),
+ A("s3","Trevi Fountain and Spanish Steps by night","Centro","culture","2 h","Christmas lights along Via del Corso and Via Condotti. Quieter after 21:00.",41.9009,12.4833,0,2),
+ A("s4","Porta Portese flea market","Trastevere","local","1.5 h","Sundays only, roughly 7:00 to 14:00. Go early, watch your pockets.",41.8826,12.4722,1,0),
+ A("s5","Trastevere wander, Santa Maria in Trastevere","Trastevere","local","2 h","Golden mosaics in the basilica, then the lanes around Piazza di San Cosimato.",41.8895,12.4697,1,0),
+ A("s6","Gianicolo viewpoint","Gianicolo","nature","1 h","Best skyline view of the city. Cannon fires at noon; lovely at sunset too.",41.8915,12.4613,1,1),
+ A("s7","Piazza Navona Christmas market","Centro","local","1.5 h","Befana market with stalls and a carousel, runs until 6 January.",41.8992,12.4731,1,2),
+ A("s8","Colosseum, Roman Forum and Palatine","Ancient centre","culture","3.5 h","Book a timed ticket online ahead. Enter the Forum from Via dei Fori Imperiali.",41.8902,12.4922,2,0),
+ A("s9","Campidoglio and Vittoriano terrace","Ancient centre","culture","1.5 h","Michelangelo's piazza, free Forum view from behind the town hall, lift to the Vittoriano roof.",41.8933,12.4829,2,1),
+ A("s10","Aperitivo in Monti","Monti","local","2 h","Small bars and shops around Piazza della Madonna dei Monti.",41.8948,12.4905,2,2),
+ A("s11","Vatican Museums and Sistine Chapel","Vaticano","culture","3.5 h","Book the earliest timed slot you can. Shoulders and knees covered.",41.9065,12.4536,3,0),
+ A("s12","St Peter's Basilica and dome","Vaticano","culture","2 h","Free entry, security queue. Dome climb is ticketed. See the nativity scene and tree in the square.",41.9022,12.4539,3,1),
+ A("s13","Castel Sant'Angelo and bridge at sunset","Prati","culture","1 h","Walk along the river from St Peter's. The castle itself is optional.",41.9031,12.4663,3,2),
+ A("s14","Galleria Borghese","Villa Borghese, 20 min walk","culture","2 h","Reservation required, 2-hour slots. Closed Mondays. Bernini and Caravaggio.",41.9142,12.4921,4,0),
+ A("s15","Villa Borghese, Pincio terrace, Piazza del Popolo","Villa Borghese","nature","1.5 h","Walk west through the park to the Pincio viewpoint, then down the steps.",41.9113,12.4797,4,1),
+ A("s16","Pantheon and San Luigi dei Francesi","Centro","culture","1.5 h","Pantheon needs a ticket. Three Caravaggios, free, in San Luigi round the corner.",41.8986,12.4769,4,1),
+ A("s17","Testaccio market and Aventine keyhole","Testaccio, Aventino","local","2.5 h","Lunch at the market stalls, then up to the Orange Garden and the keyhole of the Knights of Malta.",41.8775,12.4745,5,0),
+ A("s18","Jewish Ghetto and Tiber Island","Centro","local","1.5 h","Portico d'Ottavia, Turtle Fountain, cross the island to Trastevere.",41.8925,12.4785,5,1),
+ A("s19","New Year's Eve at Circo Massimo","Circo Massimo","local","3 h","The city's free concert and midnight fireworks are usually here. Check this year's programme.",41.8861,12.4851,5,2),
+ A("s20","Slow morning, Pope's Angelus at noon","Vaticano","culture","1 h","On 1 January the Pope gives the Angelus from the window at 12:00. Optional.",41.9022,12.4572,6,0),
+ A("s21","Appia Antica walk or bike","Appia Antica","nature","3 h","Old Roman road, car-free on holidays. Bike rental near the park info point. Catacombs may be closed today.",41.8590,12.5115,6,1),
+ A("s22","Sant'Agnese fuori le mura and Santa Costanza","Nomentano, 20 min walk","culture","1 h","4th-century mausoleum with mosaics, small catacomb. Close to home.",41.9229,12.5189,7,0),
+ A("s23","Last coffee, pack, departure","Home","transit","","Termini is about 20 min away by bus or taxi.",41.9125,12.5010,7,1),
+ // ideas, not planned
+ A("i1","Capitoline Museums","Ancient centre","culture","2.5 h","She-wolf, Marcus Aurelius, and a gallery overlooking the Forum.",41.8930,12.4826),
+ A("i2","Baths of Caracalla","Aventino","culture","1.5 h","Huge, quiet ruins. Usually closed Mondays.",41.8790,12.4924),
+ A("i3","Centrale Montemartini","Ostiense","culture","1.5 h","Classical statues inside an old power station. Rarely crowded.",41.8667,12.4780),
+ A("i4","MAXXI","Flaminio","culture","2 h","Contemporary art and architecture in Zaha Hadid's building.",41.9285,12.4667),
+ A("i5","Palazzo Massimo alle Terme","Termini","culture","1.5 h","Roman frescoes and bronzes. Close to home, good rainy-day option.",41.9013,12.4984),
+ A("i6","Catacombs of Priscilla","Salario","culture","1 h","Guided visit only. Short bus ride from home. Check holiday hours.",41.9296,12.5087),
+ A("i7","MACRO","Salario, 3 min walk","culture","1 h","Free contemporary art museum on Via Nizza, round the corner from home.",41.9135,12.5022),
+ A("i8","Basilica di San Clemente","Celio","culture","1 h","Three layers: 12th-century church, 4th-century church, Roman street below.",41.8893,12.4976),
+ A("i9","Santa Maria Maggiore","Esquilino","culture","45 min","Papal basilica with 5th-century mosaics.",41.8976,12.4984),
+ A("i10","San Giovanni in Laterano","San Giovanni","culture","1 h","Rome's cathedral, with the Scala Santa across the road.",41.8859,12.5057),
+ A("i11","Ara Pacis","Centro","culture","1 h","Augustus' altar of peace in a glass pavilion by the river.",41.9061,12.4754),
+ A("i12","Galleria Doria Pamphilj","Centro","culture","1.5 h","Private palace collection, Velázquez's Innocent X.",41.8979,12.4813),
+ A("i13","Garbatella","Garbatella","local","1.5 h","1920s garden-suburb courtyards, very local feel.",41.8600,12.4890),
+ A("i14","Pigneto","Pigneto","local","2 h","Bars and street art, best in the evening.",41.8887,12.5290),
+ A("i15","Villa Doria Pamphilj","Monteverde","nature","2 h","Rome's largest park, good for a run or a long walk.",41.8870,12.4490),
+ A("i16","Ostia Antica day trip","30 min by train","culture","5 h","Roman port town ruins. Train from Piramide. Usually closed Mondays.",null,null),
+ A("i17","Tivoli: Villa d'Este and Hadrian's Villa","1 h by train or bus","culture","Full day","Renaissance fountains and an emperor's country estate.",null,null),
+ A("i18","100 Presepi nativity exhibition","Vaticano","culture","45 min","Free display of nativity scenes under the colonnade of St Peter's Square.",41.9028,12.4580),
+];
+// official tours and audioguides, by activity id
+const GUIDES={
+ "s3": "Open-air and free. No ticket or guide needed.",
+ "s8": "Buy only on the park's own site, ticketing.colosseo.it (tickets are released about 30 days ahead). The same site sells the park's own guided visits, including the guided-only areas such as the underground; the park's booking line is 06 3996 7888. Look for the audioguide add-on when you choose the ticket.",
+ "s9": "The piazza and the Forum viewpoint are free and need no guide. The Vittoriano lift and museum are run by VIVE (vive.cultura.gov.it); buy at the desk or on that site.",
+ "s11": "The only official seller is tickets.museivaticani.va. There you can pick a guided tour led by the museum's own guides (Museums and Sistine Chapel) or a ticket with audioguide. The museum also has its own audioguide app, Musei Vaticani Official, for your phone. Bring earphones.",
+ "s12": "Entry is free. The Basilica's own site is basilicasanpietro.va: check it for the official audioguide and reserved entry. Dome tickets are sold at the kiosk by the basilica entrance. The necropolis under the basilica is guided-only and booked with the Vatican's Ufficio Scavi, usually weeks ahead.",
+ "s13": "State museum. Buy on the official Musei Italiani site or app, or at the door. Ask at the ticket desk for the museum's own audioguide and for the guided visits to the areas that are closed to normal tickets.",
+ "s14": "The museum runs its own guided tours in Italian and English on set days, led by its staff: see Visita, then Visite guidate, on galleriaborghese.cultura.gov.it and add the tour when you reserve your slot. An audioguide can be rented at the desk downstairs.",
+ "s16": "Pantheon: the official site is pantheonroma.com. It sells guided tours in English, Italian or Spanish and a multilingual audioguide, both with the entry ticket included. To collect the audioguide you leave an original photo ID as deposit. San Luigi dei Francesi is free, with no tours; bring coins to light the Caravaggio chapel.",
+ "s18": "The Jewish Museum of Rome (museoebraico.roma.it) includes a guided visit of the Great Synagogue in its ticket. Closed Saturdays and Jewish holidays.",
+ "s22": "The catacomb is visited only with the parish guide; tickets are sold on site. The basilica and Santa Costanza are free. Check the opening times on santagnese.org, as they close at midday.",
+ "i1": "City museum. See Tickets and audioguides on museicapitolini.org. Audioguides are rented at the ticket office; guided visits are booked through the city's line, 060608 (daily 9:00 to 19:00).",
+ "i2": "State site. Buy on the official Musei Italiani site or app, or at the gate, and ask there for the official audio or video guide.",
+ "i3": "City museum, same system as the Capitoline Museums: information and guided visits through 060608, audioguide at the ticket office if available.",
+ "i4": "MAXXI runs its own guided tours through its education office. Book on maxxi.art.",
+ "i5": "State museum (Museo Nazionale Romano). Buy on the official Musei Italiani site or app, or at the desk, and ask there for the audioguide.",
+ "i6": "Visits are only with the catacomb's own guide, included in the ticket. Book a time and language on catacombepriscilla.com.",
+ "i7": "Free entry. Look on museomacro.it for free guided visits run by the museum.",
+ "i8": "Book the excavation ticket on basilicasanclemente.com. The visit is self-guided with panels; there is no in-house tour that I know of.",
+ "i9": "The basilica is free. Its own desk inside sells the audioguide and guided visits to the museum, loggia and excavations.",
+ "i10": "The basilica is free. The audioguide and the cloister ticket are sold at the desk inside.",
+ "i11": "City museum, same system as the Capitoline Museums: information and guided visits through 060608, audioguide at the ticket office.",
+ "i12": "The audioguide is included in the ticket and narrated by a member of the family. Book on doriapamphilj.it.",
+ "i16": "State archaeological park. Tickets on the park's own site (ostiaantica.cultura.gov.it) or at the gate; ask there for the audioguide and for guided openings of the closed houses.",
+ "i17": "Both villas belong to the same state institute (Villa Adriana e Villa d'Este). Buy on its official site or at the gate and ask for the audioguide there.",
+ "i18": "Free, no ticket or guide."
+};
+// p(id,name,area,kind,note,lat,lng,source)
+const P=(id,name,area,kind,note,lat,lng,src)=>({id,name,area,kind,note,lat,lng,src});
+const GM_LIST="https://www.google.com/maps/placelists/list/WONLrnorQCagaI-H9TO9wk9Z59pzqQ";
+const SAVED=[
+ P("g1","Ai Balestrari a Porta Pia","Porta Pia, 5 min walk","Trattoria","",41.9129,12.5043,"maps"),
+ P("g2","Fiaschetteria Marini","Via Piave area, 8 min walk","Wine bar and kitchen","",41.9086,12.4982,"maps"),
+ P("g3","La Locanda di Bacco","Via XX Settembre area, 12 min walk","Restaurant","",41.9065,12.4962,"maps"),
+ P("g4","Bar Benaco","Trieste","Bar","",41.9238,12.5059,"maps"),
+ P("g5","Romoli","Viale Eritrea, Africano","Pastry and bar","",41.9285,12.5162,"maps"),
+ P("g6","Opificio Delivery","Via Tripolitania, Africano","Restaurant","",41.9301,12.5237,"maps"),
+ P("g7","Pommidoro dal 1890","San Lorenzo","Restaurant","",41.8985,12.5168,"maps"),
+ P("g8","Regoli Pasticceria","Esquilino","Pastry","",41.8948,12.5009,"maps"),
+ P("g9","De Santis Santa Croce","Santa Croce, San Giovanni","Restaurant","",41.8893,12.5136,"maps"),
+ P("g10","Antico Forno Roscioli","Campo de' Fiori","Bakery","",41.8946,12.4743,"maps"),
+ P("g11","Ditirambo","Campo de' Fiori","Restaurant","",41.8964,12.4724,"maps"),
+ P("g12","CANTINA65","Campo de' Fiori","Restaurant","",41.8965,12.4722,"maps"),
+ P("g13","Hosteria Grappolo d'oro","Campo de' Fiori","Hosteria","",41.8963,12.4723,"maps"),
+ P("g14","Trattoria Settimio","Via del Pellegrino, Centro","Trattoria","",41.8973,12.4686,"maps"),
+ P("g15","Supplizio","Via dei Banchi Vecchi, Centro","Street food","",41.8975,12.4679,"maps"),
+ P("g16","Cappuccino Bar","Via Arenula, Centro","Coffee","",41.8922,12.4749,"maps"),
+ P("g17","Trattoria Da Enzo","Trastevere","Trattoria","",41.8881,12.4779,"maps"),
+ P("g18","SEU Pizza","Porta Portese, Trastevere","Pizza","",41.8797,12.4683,"maps"),
+ P("g19","Il Gianfornaio","Testaccio","Bakery","",41.8819,12.4766,"maps"),
+ P("g20","Ristorante Angelina a Testaccio","Testaccio","Restaurant","",41.877,12.4751,"maps"),
+ P("g21","Flavio al Velavevodetto","Testaccio","Trattoria","",41.8765,12.476,"maps"),
+ P("g22","Trattoria Pennestri","Ostiense","Trattoria","",41.8733,12.4797,"maps"),
+ P("g23","Ar Grottino der Traslocatore","Garbatella","Trattoria","",41.8605,12.4873,"maps"),
+ P("g24","La Fraschetta di Grottaperfetta","Grottaperfetta, south of the centre","Fraschetta","",null,null,"maps"),
+ P("g25","Mercato Trionfale","Prati, near the Vatican","Market","",41.9096,12.4526,"maps"),
+ P("g26","La Casina Del Caffè","Prati, near the Vatican","Coffee","",41.909,12.4524,"maps"),
+];
+const SUGGESTED=[
+ P("f1","Mercato Nomentano","Piazza Alessandria, 2 min walk","Market","Covered neighbourhood market next to home. Mornings.",41.9105,12.5000,"suggested"),
+ P("f2","Roscioli Salumeria","Campo de' Fiori","Restaurant","Carbonara and cured meats. Book well ahead.",41.8940,12.4742,"suggested"),
+ P("f3","Pizzarium Bonci","Prati, near Vatican Museums","Pizza by the slice","Good stop after the Vatican Museums.",41.9075,12.4466,"suggested"),
+ P("f5","Armando al Pantheon","Pantheon","Trattoria","Family-run, steps from the Pantheon. Reservation needed.",41.8990,12.4763,"suggested"),
+ P("f6","Trapizzino","Testaccio","Street food","Pizza pockets with Roman stews.",41.8790,12.4755,"suggested"),
+ P("f7","Felice a Testaccio","Testaccio","Trattoria","Known for tonnarelli cacio e pepe mixed at the table.",41.8793,12.4778,"suggested"),
+ P("f8","Giolitti","Pantheon","Gelato","Historic gelateria.",41.9010,12.4773,"suggested"),
+ P("f9","Sant'Eustachio Il Caffè","Pantheon","Coffee","Famous espresso, stand at the bar.",41.8982,12.4754,"suggested"),
+ P("f10","Mercato Centrale","Termini station","Food hall","Many stalls under one roof, open late.",41.8995,12.5030,"suggested"),
+];
+
+// ---------- state ----------
+const KEY="roma-planner-v1";
+let S={items:[],places:[],deleted:[]};
+function load(){
+  try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
+  mergeSeeds();
+}
+function mergeSeeds(){
+  const have=new Set(S.items.map(x=>x.id)), del=new Set(S.deleted);
+  SEED.forEach(x=>{ if(!have.has(x.id)&&!del.has(x.id)) S.items.push({...x}); });
+  const hp=new Set(S.places.map(x=>x.id));
+  [...SAVED,...SUGGESTED].forEach(x=>{ if(!hp.has(x.id)&&!del.has(x.id)) S.places.push({...x}); });
+}
+function save(){ try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} }
+let ui={tab:"plan",day:todayIndex(),cat:"all",q:"",mapf:"all",sel:null};
+function todayIndex(){
+  const n=new Date(), start=new Date(2026,11,26);
+  const d=Math.floor((new Date(n.getFullYear(),n.getMonth(),n.getDate())-start)/864e5);
+  return d>=0&&d<8?d:0;
+}
+const isToday=d=>{const n=new Date(),start=new Date(2026,11,26);return Math.floor((new Date(n.getFullYear(),n.getMonth(),n.getDate())-start)/864e5)===d;};
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const mapsUrl=(name,area)=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(name+" Roma");
+const dayName=d=>DAYS[d][0]+" "+DAYS[d][1]+" "+DAYS[d][2];
+let toastT; function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600);}
+const uid=()=>"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const byId=id=>S.items.find(x=>x.id===id);
+const slot=(d,p)=>S.items.filter(x=>x.day===d&&x.part===p).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+
+// ---------- nav ----------
+const TABS=[
+ ["plan","Days","M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V9h14v11zM7 11h5v5H7z"],
+ ["cal","Calendar","M4 5h16v2H4zm0 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 15h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z"],
+ ["ideas","Ideas","M9 21h6v-1H9v1zm3-19a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zm2.9 11.1-.9.6V16h-4v-2.3l-.9-.6a5 5 0 1 1 5.8 0z"],
+ ["eat","Eat","M11 9H9V2H7v7H5V2H3v7a4 4 0 0 0 3 3.9V22h2v-9.1A4 4 0 0 0 11 9zm5-3v8h2.5v8H21V2c-2.8 0-5 2.2-5 4z"],
+ ["map","Map","M12 2a7 7 0 0 0-7 7c0 5.2 7 13 7 13s7-7.8 7-13a7 7 0 0 0-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z"],
+];
+function renderNav(){
+  $("#nav").innerHTML=TABS.map(([k,l,p])=>`<button data-tab="${k}" aria-current="${ui.tab===k}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg></span>${l}</button>`).join("");
+}
+$("#nav").addEventListener("click",e=>{const b=e.target.closest("[data-tab]"); if(b){ui.tab=b.dataset.tab;ui.sel=null;render();$("main").scrollTop=0;}});
+
+// ---------- cards ----------
+function itemCard(x,opts={}){
+  const planned=x.day!==null;
+  return `<div class="card ${x.done?"done":""}">
+    <label class="cb"><input type="checkbox" ${x.done?"checked":""} data-done="${x.id}" aria-label="Mark ${esc(x.title)} as done"><span></span></label>
+    <div class="body">
+      <div class="t">${esc(x.title)}</div>
+      <div class="meta">${x.time?`<span class="tag time">${esc(x.time)}</span>`:""}<span class="tag ${x.cat==="food"?"food":""}">${CATS[x.cat]||"Other"}</span>${x.area?`<span>${esc(x.area)}</span>`:""}${x.dur?`<span>· ${esc(x.dur)}</span>`:""}${opts.showWhen&&planned?`<span>· ${dayName(x.day)}, ${PARTS[x.part].toLowerCase()}</span>`:""}</div>
+      ${x.note?`<p class="note">${esc(x.note)}</p>`:""}
+      ${GUIDES[x.id]?`<details class="guide"><summary>Official tours and audioguide</summary><p>${esc(GUIDES[x.id])}</p></details>`:""}
+      <div class="actions">
+        <button class="btn small ${planned?"":"primary"}" data-move="${x.id}">${planned?"Move":"Add to plan"}</button>
+        <a class="btn small ghost" href="${mapsUrl(x.title)}" target="_blank" rel="noopener">Google Maps</a>
+      </div>
+    </div></div>`;
+}
+
+// ---------- views ----------
+function viewPlan(){
+  const d=ui.day;
+  const FULL={Sat:"Saturday",Sun:"Sunday",Mon:"Monday",Tue:"Tuesday",Wed:"Wednesday",Thu:"Thursday",Fri:"Friday"};
+  let h=`<div class="daybar"><div class="days" role="group" aria-label="Day">`+DAYS.map((x,i)=>`<button class="dayb ${isToday(i)?"today":""}" aria-pressed="${i===d}" data-day="${i}" aria-label="${dayName(i)}"><i>${x[0]}</i><b>${x[1]}</b></button>`).join("")+`</div></div>
+  <div class="dayhead"><h2>${FULL[DAYS[d][0]]} <span>${DAYS[d][1]} ${DAYS[d][2]}</span></h2>${DAY_NOTES[d]?`<p>${DAY_NOTES[d]}</p>`:""}</div>`;
+  PARTS.forEach((p,pi)=>{
+    const xs=slot(d,pi);
+    h+=`<section class="part"><h3>${p}</h3><div class="list">`+(xs.length?xs.map(x=>itemCard(x)).join(""):`<div class="empty">Nothing planned yet.</div>`)+`</div></section>`;
+  });
+  return h;
+}
+function viewCal(){
+  let h=`<p class="info">Tap an activity to move it. Tap + to add an idea to that slot.</p><div class="cal"><div></div>`+PARTS.map(p=>`<div class="hd">${p}</div>`).join("");
+  DAYS.forEach((x,d)=>{
+    h+=`<div class="dayl ${isToday(d)?"today":""}"><span>${x[0]}</span><b>${x[1]}</b><span>${x[2]}</span></div>`;
+    PARTS.forEach((p,pi)=>{
+      h+=`<div class="cell">`+slot(d,pi).map(i=>`<button class="ev ${i.cat==="food"?"food":""} ${i.done?"done":""}" data-move="${i.id}">${i.time?esc(i.time)+" ":""}${esc(i.title)}</button>`).join("")+`<button class="add" data-pick="${d},${pi}" aria-label="Add to ${dayName(d)} ${p}">+</button></div>`;
+    });
+  });
+  return h+`</div>`;
+}
+function viewIdeas(){
+  const q=ui.q.toLowerCase();
+  const xs=S.items.filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
+  let h=`<p class="info">Suggestions that are not in the daily plan yet. Add any of them to a day.</p>
+  <label class="searchbar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5.3-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="q" type="search" placeholder="Search ideas" value="${esc(ui.q)}" aria-label="Search ideas"></label>
+  <div class="chips">`+[["all","All"],...Object.entries(CATS)].map(([k,l])=>`<button class="chip" aria-pressed="${ui.cat===k}" data-cat="${k}">${l}</button>`).join("")+`</div>
+  <div class="list" id="ideaList">`+(xs.length?xs.map(x=>itemCard(x)).join(""):`<div class="empty">No ideas match.</div>`)+`</div>
+  <details class="more"><summary>Add your own activity</summary>
+  <form class="add" id="addItem">
+    <label class="tf full"><input id="ai-title" required maxlength="80" placeholder=" "><span>Name</span></label>
+    <label class="tf"><input id="ai-area" maxlength="60" placeholder=" "><span>Area</span></label>
+    <label class="tf up"><span>Category</span><select id="ai-cat">`+Object.entries(CATS).map(([k,l])=>`<option value="${k}">${l}</option>`).join("")+`</select></label>
+    <label class="tf full"><input id="ai-note" maxlength="200" placeholder=" "><span>Note</span></label>
+    <div class="full"><button class="btn primary">Add to ideas</button></div>
+  </form></details>`;
+  return h;
+}
+function placeCard(p){
+  return `<div class="card"><div class="body">
+    <div class="t">${esc(p.name)}</div>
+    <div class="meta"><span class="tag food">${esc(p.kind||"Food")}</span>${p.area?`<span>${esc(p.area)}</span>`:""}</div>
+    ${p.note?`<p class="note">${esc(p.note)}</p>`:""}
+    <div class="actions">
+      <button class="btn small primary" data-eat="${p.id}">Add to plan</button>
+      <a class="btn small ghost" href="${p.url&&/^https:\/\//.test(p.url)?esc(p.url):mapsUrl(p.name)}" target="_blank" rel="noopener">${p.src==="mine"?"Save in Google Maps":"Google Maps"}</a>
+      <button class="btn small danger" data-delplace="${p.id}">Remove</button>
+    </div></div></div>`;
+}
+function viewEat(){
+  const saved=S.places.filter(p=>p.src==="maps"), mine=S.places.filter(p=>p.src==="mine"), sug=S.places.filter(p=>p.src==="suggested");
+  const form=`<details class="more" ${ui.addOpen?"open":""}><summary>Add a place to eat</summary>
+  <form class="add" id="addPlace">
+    <label class="tf full"><input id="ap-name" required maxlength="80" placeholder=" "><span>Name</span></label>
+    <label class="tf full"><input id="ap-url" type="url" maxlength="300" placeholder=" "><span>Google Maps link (optional)</span></label>
+    <label class="tf"><input id="ap-area" maxlength="60" placeholder=" "><span>Area</span></label>
+    <label class="tf"><input id="ap-kind" maxlength="30" placeholder=" "><span>Type</span></label>
+    <label class="tf full"><input id="ap-note" maxlength="200" placeholder=" "><span>Note</span></label>
+    <div class="full"><button class="btn primary">Add place</button></div>
+  </form></details>`;
+  let h=`<div class="gm"><p>Your Google Maps list <b>Places to eat</b> is the source. To add a place from Maps: open it there, tap Share, copy the link and paste it below. To put a place from here into Maps: tap Save in Google Maps on its card and save it to the list.</p>
+  <div class="actions"><a class="btn small" href="${GM_LIST}" target="_blank" rel="noopener">Open list in Google Maps</a></div></div>`+form;
+  if(mine.length) h+=`<section class="part"><h3>Added here</h3><p class="info">Only on this phone until you save them in Google Maps or share a plan code.</p><div class="list">${mine.map(placeCard).join("")}</div></section>`;
+  h+=`<section class="part"><h3>Saved in Google Maps</h3><p class="info">From your Places to eat list, Rome only, as of 26 Dec. Nearest to home first.</p><div class="list">`+(saved.length?saved.map(placeCard).join(""):`<div class="empty">No saved places left.</div>`)+`</div></section>`;
+  h+=`<section class="part"><h3>Suggestions</h3><div class="info amber">General suggestions, not from your Google Maps. Check holiday opening days before you go.</div><div class="list">${sug.map(placeCard).join("")}</div></section>`;
+  return h;
+}
+// sketch map
+const B={n:41.933,s:41.855,w:12.443,e:12.532}, K=Math.cos(41.9*Math.PI/180), SC=10000;
+const X=lng=>(lng-B.w)*K*SC, Y=lat=>(B.n-lat)*SC, MW=(B.e-B.w)*K*SC, MH=(B.n-B.s)*SC;
+const TIBER=[[41.935,12.467],[41.921,12.466],[41.914,12.470],[41.9117,12.4735],[41.905,12.475],[41.9017,12.4665],[41.898,12.463],[41.894,12.468],[41.8915,12.474],[41.8905,12.4777],[41.886,12.479],[41.8837,12.4755],[41.878,12.470],[41.870,12.474],[41.853,12.478]];
+const LABELS=[["Vaticano",41.9045,12.447],["Centro",41.8965,12.479],["Trastevere",41.886,12.462],["Testaccio",41.874,12.478],["Villa Borghese",41.917,12.484],["Termini",41.903,12.506],["Appia Antica",41.862,12.512]];
+function mapPoints(){
+  const pts=[];
+  if(ui.mapf!=="food") S.items.filter(x=>x.lat&&(ui.mapf==="all"||(ui.mapf==="plan"?x.day!==null:x.day===null))).forEach(x=>pts.push({k:"i:"+x.id,lat:x.lat,lng:x.lng,title:x.title,c:x.day!==null?"#1A73E8":"#8AB4F8"}));
+  if(ui.mapf==="all"||ui.mapf==="food") S.places.filter(p=>p.lat).forEach(p=>pts.push({k:"p:"+p.id,lat:p.lat,lng:p.lng,title:p.name,c:"#E8910C"}));
+  return pts;
+}
+function viewMap(){
+  const pts=mapPoints();
+  let h=`<div class="chips">`+[["all","Everything"],["plan","In the plan"],["ideas","Ideas"],["food","Food"]].map(([k,l])=>`<button class="chip" aria-pressed="${ui.mapf===k}" data-mapf="${k}">${l}</button>`).join("")+`</div>
+  <div class="mapbox"><svg viewBox="0 0 ${MW.toFixed(0)} ${MH.toFixed(0)}" role="img" aria-label="Sketch map of Rome with pins">
+  <polyline points="${TIBER.map(([a,b])=>X(b).toFixed(0)+","+Y(a).toFixed(0)).join(" ")}" fill="none" stroke="#BBD3F5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  ${LABELS.map(([t,a,b])=>`<text x="${X(b).toFixed(0)}" y="${Y(a).toFixed(0)}" font-size="17" fill="#8090A4" text-anchor="middle" font-family="Roboto,sans-serif">${t}</text>`).join("")}
+  ${pts.map(p=>`<circle class="pin" data-pin="${p.k}" cx="${X(p.lng).toFixed(0)}" cy="${Y(p.lat).toFixed(0)}" r="${ui.sel===p.k?13:9}" fill="${p.c}" ${ui.sel===p.k?'stroke="#17212F" stroke-width="3"':""}><title>${esc(p.title)}</title></circle>`).join("")}
+  <g transform="translate(${X(HOME.lng).toFixed(0)},${Y(HOME.lat).toFixed(0)})"><circle r="13" fill="#17212F" stroke="#fff" stroke-width="3"/><path d="M-6 1 0-5l6 6v5h-4v-4h-4v4h-4z" fill="#fff"/><title>Home, Via Alessandria</title></g>
+  </svg></div>
+  <div class="legend"><span><i style="background:#17212F"></i>Home</span><span><i style="background:#1A73E8"></i>In the plan</span><span><i style="background:#8AB4F8"></i>Idea</span><span><i style="background:#E8910C"></i>Food</span><span>Sketch only: river and pins, no streets. Tap a pin.</span></div>`;
+  if(ui.sel){
+    const [t,id]=ui.sel.split(":");
+    if(t==="i"&&byId(id)) h+=itemCard(byId(id),{showWhen:true});
+    const p=S.places.find(x=>x.id===id); if(t==="p"&&p) h+=placeCard(p);
+  }
+  return h;
+}
+function render(){
+  renderNav();
+  $("#view").innerHTML={plan:viewPlan,cal:viewCal,ideas:viewIdeas,eat:viewEat,map:viewMap}[ui.tab]();
+}
+
+// ---------- dialogs ----------
+const dlg=$("#dlg");
+function openMove(id,preset){
+  const x=byId(id); if(!x) return;
+  let d=preset?preset[0]:x.day, p=preset?preset[1]:x.part;
+  const draw=()=>{
+    dlg.innerHTML=`<h2>${esc(x.title)}</h2><div class="meta">${x.day===null?"Not in the plan yet":"Now: "+dayName(x.day)+", "+PARTS[x.part].toLowerCase()}</div>
+    <div class="sec">Day</div><div class="chips wrapping">`+DAYS.map((v,i)=>`<button class="chip" aria-pressed="${d===i}" data-d="${i}">${v[0]} ${v[1]}</button>`).join("")+`<button class="chip" aria-pressed="${d===null}" data-d="none">Not planned</button></div>
+    <div class="sec">Part of the day</div><div class="chips wrapping">`+PARTS.map((v,i)=>`<button class="chip" aria-pressed="${p===i}" data-p="${i}" ${d===null?"disabled":""}>${v}</button>`).join("")+`</div>
+    <label class="tf up" style="margin-top:28px"><input type="time" id="mv-time" value="${esc(x.time)}"><span>Time (optional)</span></label>
+    <div class="row"><button class="btn danger" data-act="del">Delete</button><span style="flex:1"></span><button class="btn text" data-act="cancel">Cancel</button><button class="btn primary" data-act="ok">Save</button></div>`;
+  };
+  draw();
+  dlg.onclick=e=>{
+    const t=e.target.closest("button"); if(!t) return;
+    const tm=$("#mv-time").value;
+    if(t.dataset.d!==undefined){d=t.dataset.d==="none"?null:+t.dataset.d; x.time=tm; draw();}
+    else if(t.dataset.p!==undefined){p=+t.dataset.p; x.time=tm; draw();}
+    else if(t.dataset.act==="cancel") dlg.close();
+    else if(t.dataset.act==="del"){S.items=S.items.filter(i=>i.id!==id);S.deleted.push(id);save();dlg.close();render();toast("Deleted");}
+    else if(t.dataset.act==="ok"){x.day=d;x.part=d===null?0:p;x.time=d===null?"":tm;save();dlg.close();render();toast(d===null?"Moved back to Ideas":"Moved to "+dayName(d)+", "+PARTS[p].toLowerCase());}
+  };
+  dlg.showModal();
+}
+function openPick(d,p){
+  const xs=S.items.filter(x=>x.day===null);
+  dlg.innerHTML=`<h2>Add to ${dayName(d)}, ${PARTS[p].toLowerCase()}</h2><div class="sec">Ideas</div><div class="pick">`+(xs.length?xs.map(x=>`<button data-add="${x.id}">${esc(x.title)}</button>`).join(""):`<div class="empty">No ideas left.</div>`)+`</div><div class="row"><button class="btn text" data-act="cancel">Close</button></div>`;
+  dlg.onclick=e=>{
+    const t=e.target.closest("button"); if(!t) return;
+    if(t.dataset.add){const x=byId(t.dataset.add);x.day=d;x.part=p;save();dlg.close();render();toast("Added to "+dayName(d));}
+    else dlg.close();
+  };
+  dlg.showModal();
+}
+function planText(){
+  let out="ROMA · 26 Dec – 2 Jan\n";
+  DAYS.forEach((v,d)=>{
+    out+="\n"+dayName(d).toUpperCase()+"\n";
+    PARTS.forEach((p,pi)=>{const xs=slot(d,pi); if(xs.length) out+=p+": "+xs.map(x=>(x.time?x.time+" ":"")+x.title).join("; ")+"\n";});
+  });
+  return out;
+}
+const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
+function openShare(){
+  dlg.innerHTML=`<h2>Share the plan</h2>
+  <p class="note">Each phone keeps its own copy of the plan. To pass your changes on, copy the plan code, send it in a message, and the other person pastes it here.</p>
+  <div class="row" style="justify-content:flex-start;margin-top:12px"><button class="btn primary" data-act="text">Copy plan as text</button><button class="btn ghost" data-act="code">Copy plan code</button></div>
+  <div class="sec">Load a plan code</div><textarea id="sh-code" placeholder="Paste a plan code here" aria-label="Plan code"></textarea>
+  <div class="row"><button class="btn danger" data-act="reset">Reset to original plan</button><span style="flex:1"></span><button class="btn text" data-act="cancel">Close</button><button class="btn primary" data-act="load">Load code</button></div>`;
+  let armed=false;
+  dlg.onclick=async e=>{
+    const t=e.target.closest("button"); if(!t) return; const a=t.dataset.act;
+    if(a==="cancel") dlg.close();
+    else if(a==="text"||a==="code"){
+      const txt=a==="text"?planText():enc(S);
+      try{await navigator.clipboard.writeText(txt);toast("Copied");}
+      catch(err){$("#sh-code").value=txt;$("#sh-code").select();toast("Select and copy the text in the box");}
+    }
+    else if(a==="load"){
+      try{const o=dec($("#sh-code").value); if(!Array.isArray(o.items)) throw 0; S={items:o.items,places:o.places||[],deleted:o.deleted||[]};mergeSeeds();save();dlg.close();render();toast("Plan loaded");}
+      catch(err){toast("That code is not valid. Copy it again in full.");}
+    }
+    else if(a==="reset"){
+      if(!armed){armed=true;t.textContent="Tap again to reset";return;}
+      S={items:[],places:[],deleted:[]};mergeSeeds();save();dlg.close();render();toast("Plan reset");
+    }
+  };
+  dlg.showModal();
+}
+$("#shareBtn").onclick=openShare;
+
+// ---------- events ----------
+$("#view").addEventListener("click",e=>{
+  const t=e.target.closest("[data-day],[data-move],[data-pick],[data-cat],[data-eat],[data-delplace],[data-mapf],[data-pin]"); if(!t) return;
+  const ds=t.dataset;
+  if(ds.day!==undefined){ui.day=+ds.day;render();}
+  else if(ds.move) openMove(ds.move);
+  else if(ds.pick){const [d,p]=ds.pick.split(",").map(Number);openPick(d,p);}
+  else if(ds.cat){ui.cat=ds.cat;render();}
+  else if(ds.mapf){ui.mapf=ds.mapf;ui.sel=null;render();}
+  else if(ds.pin){ui.sel=ds.pin;render();}
+  else if(ds.eat){
+    const p=S.places.find(x=>x.id===ds.eat);
+    const x={id:uid(),title:p.name,area:p.area,cat:"food",dur:"",note:p.note,lat:p.lat,lng:p.lng,day:null,part:0,time:"",done:false};
+    S.items.push(x);save();openMove(x.id,[ui.day,1]);
+  }
+  else if(ds.delplace){S.places=S.places.filter(x=>x.id!==ds.delplace);S.deleted.push(ds.delplace);save();render();toast("Place removed");}
+});
+$("#view").addEventListener("change",e=>{
+  if(e.target.dataset.done){const x=byId(e.target.dataset.done);x.done=e.target.checked;save();render();}
+});
+$("#view").addEventListener("input",e=>{
+  if(e.target.id==="q"){ui.q=e.target.value;const q=ui.q.toLowerCase();
+    const xs=S.items.filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
+    $("#ideaList").innerHTML=xs.length?xs.map(x=>itemCard(x)).join(""):`<div class="empty">No ideas match.</div>`;}
+});
+$("#view").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(e.target.id==="addItem"){
+    S.items.push({id:uid(),title:$("#ai-title").value.trim(),area:$("#ai-area").value.trim(),cat:$("#ai-cat").value,dur:"",note:$("#ai-note").value.trim(),lat:null,lng:null,day:null,part:0,time:"",done:false});
+    save();render();toast("Added to ideas");
+  }else if(e.target.id==="addPlace"){
+    S.places.push({id:uid(),name:$("#ap-name").value.trim(),area:$("#ap-area").value.trim(),kind:$("#ap-kind").value.trim()||"Food",note:$("#ap-note").value.trim(),url:$("#ap-url").value.trim(),lat:null,lng:null,src:"mine"});
+    save();render();toast("Place added");
+  }
+});
+document.addEventListener("pointerdown",e=>{
+  if(matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  let t=e.target.closest(".btn,.chip,nav button,.cal .ev,dialog .pick button,details.guide summary,details.more>summary"); if(!t) return;
+  if(t.matches("nav button")) t=t.querySelector("span");
+  const r=t.getBoundingClientRect(), d=Math.max(r.width,r.height)*2, i=document.createElement("i");
+  i.className="ripple"; i.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;
+  t.appendChild(i); setTimeout(()=>i.remove(),500);
+});
+load();render();
+</script>
+</body>
+</html>
