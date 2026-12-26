@@ -140,7 +140,7 @@ dialog .pick button{border:0;background:var(--bg);border-radius:14px;min-height:
 
 /* map */
 .mapbox{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
-.mapbox svg{display:block;width:100%;height:auto;max-height:64vh;background:#EEF3F9}
+.mapbox>svg{display:block;width:100%;height:auto;max-height:64vh;background:#EEF3F9}
 .pin{cursor:pointer;stroke:#fff;stroke-width:2}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--muted)}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
@@ -299,7 +299,7 @@ dialog textarea:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
   .wrap[data-tab="ideas"] .list,.wrap[data-tab="eat"] .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:start}
   .wrap[data-tab="map"]{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);gap:24px;align-items:start}
   .wrap[data-tab="map"]>.chips,.wrap[data-tab="map"]>.legend{grid-column:1/-1}
-  .mapbox svg{max-height:calc(100vh - 260px)}
+  .mapbox>svg{max-height:calc(100vh - 260px)}
   form.add,.searchbar,.gm{max-width:760px}
   .cal{font-size:14px;gap:8px;grid-template-columns:64px repeat(3,minmax(0,1fr))}
   .cal .cell{flex-direction:row;flex-wrap:wrap;align-content:flex-start;padding:8px;gap:6px}
@@ -672,7 +672,7 @@ let lmap=null;
 function drawLeaflet(){
   const el=document.getElementById("lmap"); if(!el) return;
   if(lmap){ui.mapView={c:lmap.getCenter(),z:lmap.getZoom()};lmap.remove();lmap=null;}
-  lmap=L.map(el,{zoomControl:true,attributionControl:true});
+  lmap=L.map(el,{zoomControl:true,attributionControl:true});lmap.attributionControl.setPrefix(false);
   const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
   let loaded=false; tiles.on("tileload",()=>loaded=true);
   tiles.on("tileerror",()=>{ if(!loaded&&!ui.noTiles){ui.noTiles=true; if(lmap){lmap.remove();lmap=null;} render();} });
