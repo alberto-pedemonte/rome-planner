@@ -311,6 +311,21 @@ dialog textarea:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
 .sync.off::before{background:#E8910C}
 #lmap{height:62vh;min-height:320px;width:100%;z-index:0;font-family:var(--md-label)}
 @media (min-width:900px){#lmap{height:calc(100vh - 260px)}}
+/* full-screen map: fills everything between header and navigation; controls float on top */
+main.mapmode{padding:0;overflow:hidden}
+main.mapmode .wrap{max-width:none;height:100%;display:block}
+.mapfull{position:relative;height:100%}
+.mapfull #lmap{position:absolute;inset:0;height:auto;min-height:0}
+.mapchips{position:absolute;z-index:500;top:0;left:0;right:0;padding:4px calc(16px + var(--sr)) 4px calc(16px + var(--sl));pointer-events:none}
+.mapchips .chip{pointer-events:auto;background:var(--md-sys-color-surface-container-lowest);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.mapchips .chip[aria-pressed="true"]{background:var(--md-sys-color-secondary-container);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.mapchips .chip i{width:10px;height:10px;border-radius:50%;flex:none}
+.mapcard{position:absolute;z-index:500;left:calc(12px + var(--sl));right:calc(12px + var(--sr));bottom:12px;max-height:55%;overflow-y:auto;border-radius:var(--r);box-shadow:0 4px 16px rgba(0,0,0,.25)}
+.mapcard .card{box-shadow:none;padding-right:52px}
+.mapcard .x{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;border-radius:50%;background:none;color:var(--md-sys-color-on-surface-variant);font-size:22px;line-height:1;display:grid;place-items:center}
+.mapcard .x:active{background:var(--md-sys-color-surface-container-highest)}
+.mapfull .leaflet-bottom{margin-bottom:0}
+@media (min-width:900px){.mapcard{left:auto;right:24px;bottom:24px;width:400px} .mapchips{padding-left:40px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -649,7 +664,19 @@ function mapPoints(){
   if(ui.mapf==="all"||ui.mapf==="food") places().filter(p=>p.lat).forEach(p=>pts.push({k:"p:"+p.id,lat:p.lat,lng:p.lng,title:p.name,c:"#E8910C"}));
   return pts;
 }
+function viewMapFull(){
+  const dot={plan:"#1A73E8",ideas:"#8AB4F8",food:"#E8910C"};
+  let h=`<div class="mapfull"><div id="lmap"></div><div class="mapchips chips">`+[["all","Everything"],["plan","In the plan"],["ideas","Ideas"],["food","Food"]].map(([k,l])=>`<button class="chip" aria-pressed="${ui.mapf===k}" data-mapf="${k}">${dot[k]&&ui.mapf!==k?`<i style="background:${dot[k]}"></i>`:""}${l}</button>`).join("")+`</div>`;
+  if(ui.sel){
+    const [t,id]=ui.sel.split(":"); let c="";
+    if(t==="i"&&byId(id)&&!byId(id).del) c=itemCard(byId(id),{showWhen:true});
+    const p=places().find(x=>x.id===id); if(t==="p"&&p) c=placeCard(p);
+    if(c) h+=`<div class="mapcard">${c}<button class="x" data-pinclose="1" aria-label="Close">×</button></div>`;
+  }
+  return h+`</div>`;
+}
 function viewMap(){
+  if(useLeaflet()) return viewMapFull();
   const pts=mapPoints();
   let h=`<div class="chips">`+[["all","Everything"],["plan","In the plan"],["ideas","Ideas"],["food","Food"]].map(([k,l])=>`<button class="chip" aria-pressed="${ui.mapf===k}" data-mapf="${k}">${l}</button>`).join("")+`</div>
   `+(useLeaflet()?`<div class="mapbox"><div id="lmap"></div></div>
@@ -672,7 +699,7 @@ let lmap=null;
 function drawLeaflet(){
   const el=document.getElementById("lmap"); if(!el) return;
   if(lmap){ui.mapView={c:lmap.getCenter(),z:lmap.getZoom()};lmap.remove();lmap=null;}
-  lmap=L.map(el,{zoomControl:true,attributionControl:true});lmap.attributionControl.setPrefix(false);
+  lmap=L.map(el,{zoomControl:false,attributionControl:true});L.control.zoom({position:"bottomright"}).addTo(lmap);lmap.on("click",()=>{ if(ui.sel){ui.sel=null;render();} });lmap.attributionControl.setPrefix(false);
   const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
   let loaded=false; tiles.on("tileload",()=>loaded=true);
   tiles.on("tileerror",()=>{ if(!loaded&&!ui.noTiles){ui.noTiles=true; if(lmap){lmap.remove();lmap=null;} render();} });
@@ -680,15 +707,16 @@ function drawLeaflet(){
   pts.forEach(p=>{
     const sel=ui.sel===p.k; ll.push([p.lat,p.lng]);
     L.circleMarker([p.lat,p.lng],{radius:sel?12:8,color:sel?"#17212F":"#fff",weight:sel?3:2,fillColor:p.c,fillOpacity:1})
-      .addTo(lmap).bindTooltip(p.title).on("click",()=>{ui.sel=p.k;render();});
+      .addTo(lmap).bindTooltip(p.title).on("click",e=>{L.DomEvent.stopPropagation(e);ui.sel=p.k;render();});
   });
   L.circleMarker([HOME.lat,HOME.lng],{radius:10,color:"#fff",weight:3,fillColor:"#17212F",fillOpacity:1}).addTo(lmap).bindTooltip("Home, Via Alessandria");
-  if(ui.mapView) lmap.setView(ui.mapView.c,ui.mapView.z); else lmap.fitBounds(ll,{padding:[24,24]});
+  if(ui.mapView) lmap.setView(ui.mapView.c,ui.mapView.z); else lmap.fitBounds(ll,{paddingTopLeft:[24,64],paddingBottomRight:[24,24]});
 }
 function render(){
   renderNav();
   $("#view").dataset.tab=ui.tab;
   if(lmap&&ui.tab!=="map"){ui.mapView={c:lmap.getCenter(),z:lmap.getZoom()};lmap.remove();lmap=null;}
+  $("main").classList.toggle("mapmode",ui.tab==="map"&&useLeaflet());
   $("#view").innerHTML={plan:viewPlan,cal:viewCal,ideas:viewIdeas,eat:viewEat,map:viewMap}[ui.tab]();
   if(ui.tab==="map"&&useLeaflet()) drawLeaflet();
 }
@@ -763,7 +791,7 @@ $("#shareBtn").onclick=openShare;
 
 // ---------- events ----------
 $("#view").addEventListener("click",e=>{
-  const t=e.target.closest("[data-day],[data-move],[data-pick],[data-cat],[data-eat],[data-delplace],[data-mapf],[data-pin]"); if(!t) return;
+  const t=e.target.closest("[data-day],[data-move],[data-pick],[data-cat],[data-eat],[data-delplace],[data-mapf],[data-pin],[data-pinclose]"); if(!t) return;
   const ds=t.dataset;
   if(ds.day!==undefined){ui.day=+ds.day;render();}
   else if(ds.move) openMove(ds.move);
@@ -771,6 +799,7 @@ $("#view").addEventListener("click",e=>{
   else if(ds.cat){ui.cat=ds.cat;render();}
   else if(ds.mapf){ui.mapf=ds.mapf;ui.sel=null;ui.mapView=null;render();}
   else if(ds.pin){ui.sel=ds.pin;render();}
+  else if(ds.pinclose){ui.sel=null;render();}
   else if(ds.eat){
     const p=S.places.find(x=>x.id===ds.eat);
     const x={id:uid(),title:p.name,area:p.area,cat:"food",dur:"",note:p.note,lat:p.lat,lng:p.lng,day:null,part:0,time:"",done:false};
