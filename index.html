@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Outfit:wght@400;500;600&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 /* Layout idea: phone-first one-hand app. Quiet white cards floating on a pale blue-grey ground, lots of air,
    one bold element: the big day headline. Blue is the only action colour; amber marks food. */
@@ -305,17 +306,23 @@ dialog textarea:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
   .cal .ev{font-size:13.5px;padding:8px 12px}
   .cal .add{margin:0 0 0 auto}
 }
+.sync::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#B0B8C4;margin-right:6px;vertical-align:1px}
+.sync.on::before{background:#1E8E3E}
+.sync.off::before{background:#E8910C}
+#lmap{height:62vh;min-height:320px;width:100%;z-index:0;font-family:var(--md-label)}
+@media (min-width:900px){#lmap{height:calc(100vh - 260px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
 <body>
 <header>
-  <h1>Roma<small>26 Dec – 2 Jan · Via Alessandria</small></h1>
+  <h1>Roma<small>26 Dec – 2 Jan · <span id="sync" class="sync">Connecting…</span></small></h1>
   <button class="btn" id="shareBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 16a3 3 0 0 0-2 .8L8.9 12.7a3 3 0 0 0 0-1.4L16 7.2A3 3 0 1 0 15 5c0 .2 0 .5.1.7L8 9.8a3 3 0 1 0 0 4.4l7.1 4.1-.1.7a3 3 0 1 0 3-3z"/></svg>Share</button>
 </header>
 <main><div class="wrap" id="view"></div></main>
 <nav id="nav"></nav>
 <dialog id="dlg"></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <div id="toast" role="status"></div>
 
 <script>
@@ -344,7 +351,7 @@ const SEED=[
  A("s8","Colosseum, Roman Forum and Palatine","Ancient centre","culture","3.5 h","Book a timed ticket online ahead. Enter the Forum from Via dei Fori Imperiali.",41.8902,12.4922,2,0),
  A("s9","Campidoglio and Vittoriano terrace","Ancient centre","culture","1.5 h","Michelangelo's piazza, free Forum view from behind the town hall, lift to the Vittoriano roof.",41.8933,12.4829,2,1),
  A("s10","Aperitivo in Monti","Monti","local","2 h","Small bars and shops around Piazza della Madonna dei Monti.",41.8948,12.4905,2,2),
- A("s11","Vatican Museums and Sistine Chapel","Vaticano","culture","3.5 h","Book the earliest timed slot you can. Shoulders and knees covered.",41.9065,12.4536,3,0),
+ A("s11","Vatican Museums and Sistine Chapel","Vaticano","culture","3.5 h","Booked for 08:00. Shoulders and knees covered.",41.9065,12.4536,3,0),
  A("s12","St Peter's Basilica and dome","Vaticano","culture","2 h","Free entry, security queue. Dome climb is ticketed. See the nativity scene and tree in the square.",41.9022,12.4539,3,1),
  A("s13","Castel Sant'Angelo and bridge at sunset","Prati","culture","1 h","Walk along the river from St Peter's. The castle itself is optional.",41.9031,12.4663,3,2),
  A("s14","Galleria Borghese","Villa Borghese, 20 min walk","culture","2 h","Reservation required, 2-hour slots. Closed Mondays. Bernini and Caravaggio.",41.9142,12.4921,4,0),
@@ -408,6 +415,8 @@ const GUIDES={
 // p(id,name,area,kind,note,lat,lng,source)
 const P=(id,name,area,kind,note,lat,lng,src)=>({id,name,area,kind,note,lat,lng,src});
 const GM_LIST="https://www.google.com/maps/placelists/list/WONLrnorQCagaI-H9TO9wk9Z59pzqQ";
+// 26 Dec correction: Vatican day is Mon 28 (museums at 08:00), ancient Rome moves to Tue 29
+[["s11",2,0,"08:00"],["s12",2,1,""],["s13",2,2,""],["s8",3,0,""],["s9",3,1,""],["s10",3,2,""]].forEach(([id,d,pt,t])=>{const x=SEED.find(i=>i.id===id);x.day=d;x.part=pt;x.time=t;x.m=1;});
 const SAVED=[
  P("g1","Ai Balestrari a Porta Pia","Porta Pia, 5 min walk","Trattoria","",41.9129,12.5043,"maps"),
  P("g2","Fiaschetteria Marini","Via Piave area, 8 min walk","Wine bar and kitchen","",41.9086,12.4982,"maps"),
@@ -450,18 +459,69 @@ const SUGGESTED=[
 
 // ---------- state ----------
 const KEY="roma-planner-v1";
-let S={items:[],places:[],deleted:[]};
+let S={items:[],places:[]};
+const items=()=>S.items.filter(x=>!x.del), places=()=>S.places.filter(x=>!x.del);
 function load(){
-  try{const raw=localStorage.getItem(KEY); if(raw) S=Object.assign(S,JSON.parse(raw));}catch(e){}
+  try{const raw=localStorage.getItem(KEY); if(raw){const o=JSON.parse(raw); S={items:o.items||[],places:o.places||[]};}}catch(e){}
   mergeSeeds();
 }
 function mergeSeeds(){
-  const have=new Set(S.items.map(x=>x.id)), del=new Set(S.deleted);
-  SEED.forEach(x=>{ if(!have.has(x.id)&&!del.has(x.id)) S.items.push({...x}); });
-  const hp=new Set(S.places.map(x=>x.id));
-  [...SAVED,...SUGGESTED].forEach(x=>{ if(!hp.has(x.id)&&!del.has(x.id)) S.places.push({...x}); });
+  const put=(arr,x)=>{const i=arr.findIndex(y=>y.id===x.id); if(i<0) arr.push({...x}); else if((x.m||0)>(arr[i].m||0)) arr[i]={...x};};
+  SEED.forEach(x=>put(S.items,x));
+  [...SAVED,...SUGGESTED].forEach(x=>put(S.places,x));
 }
 function save(){ try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){} }
+
+// ---------- live sync (Firebase Realtime Database, one record per activity or place, newest change wins) ----------
+const DB="https://rome-planner-eeb28-default-rtdb.europe-west1.firebasedatabase.app/plans/roma-2026-k7q2x9vd4m";
+const SITE="https://alberto-pedemonte.github.io/rome-planner/";
+const remoteM={}; let es=null, online=false, renderPending=false;
+const blank={items:{day:null,part:0,time:"",done:false,lat:null,lng:null,area:"",dur:"",note:""},places:{lat:null,lng:null,area:"",note:"",kind:"Food"}};
+function setSync(on,msg){online=on;const e=$("#sync"); if(!e) return; e.textContent=msg||(on?"Synced":"Not syncing"); e.className="sync "+(on?"on":"off");}
+function touch(kind,rec){rec.m=Date.now();save();pushRec(kind,rec);}
+function pushRec(kind,rec){
+  const body=JSON.stringify(rec);
+  fetch(DB+"/"+kind+"/"+rec.id+".json",{method:"PUT",body}).then(r=>{ if(r.ok){ if((remoteM[kind+"/"+rec.id]||0)<rec.m) remoteM[kind+"/"+rec.id]=rec.m; } }).catch(()=>{});
+}
+function flush(){ // send anything changed here that the database does not have yet
+  for(const kind of ["items","places"]) S[kind].forEach(r=>{ if((r.m||0)>1&&r.m>(remoteM[kind+"/"+r.id]||0)) pushRec(kind,r); });
+}
+function mergeRec(kind,id,rec){
+  if(!rec||typeof rec!=="object"||!/^[A-Za-z0-9_-]+$/.test(id)) return false;
+  rec={...blank[kind],...rec,id}; const m=rec.m||0; remoteM[kind+"/"+id]=Math.max(remoteM[kind+"/"+id]||0,m);
+  const i=S[kind].findIndex(x=>x.id===id);
+  if(i<0){S[kind].push(rec);return true;}
+  if(m>(S[kind][i].m||0)){S[kind][i]=rec;return true;}
+  return false;
+}
+function applyRemote(path,data){
+  const parts=path.split("/").filter(Boolean); let ch=false;
+  const kindMap=(kind,map)=>{ if(map&&typeof map==="object") for(const id in map) ch=mergeRec(kind,id,map[id])||ch; };
+  if(parts.length===0){ if(data){kindMap("items",data.items);kindMap("places",data.places);} }
+  else if(parts[0]!=="items"&&parts[0]!=="places"){}
+  else if(parts.length===1) kindMap(parts[0],data);
+  else if(parts.length===2) ch=mergeRec(parts[0],parts[1],data)||ch;
+  if(ch){save();softRender();}
+  if(parts.length===0) flush();
+}
+function softRender(){ // do not wipe a form someone is typing in
+  const a=document.activeElement;
+  if(a&&$("#view").contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)&&a.type!=="checkbox"){renderPending=true;return;}
+  render();
+}
+document.addEventListener("focusout",()=>{ if(renderPending) setTimeout(()=>{ if(renderPending){renderPending=false;softRender();} },50); });
+function connect(){
+  if(!window.EventSource){setSync(false);return;}
+  try{ if(es) es.close(); es=new EventSource(DB+".json"); }catch(e){setSync(false);return;}
+  const on=fn=>e=>{ try{const d=JSON.parse(e.data); fn(d);}catch(err){} };
+  es.addEventListener("put",on(d=>{setSync(true);applyRemote(d.path,d.data);}));
+  es.addEventListener("patch",on(d=>{setSync(true); if(d.data) for(const k in d.data) applyRemote((d.path==="/"?"":d.path)+"/"+k,d.data[k]);}));
+  es.onopen=()=>setSync(true);
+  es.onerror=()=>{ setSync(false); if(es.readyState===2) setTimeout(connect,5000); };
+}
+document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&(!es||es.readyState===2)) connect(); });
+addEventListener("online",()=>{ if(!es||es.readyState===2) connect(); else flush(); });
+setInterval(()=>{ if(online) flush(); },20000);
 let ui={tab:"plan",day:todayIndex(),cat:"all",q:"",mapf:"all",sel:null};
 function todayIndex(){
   const n=new Date(), start=new Date(2026,11,26);
@@ -478,7 +538,7 @@ const dayName=d=>DAYS[d][0]+" "+DAYS[d][1]+" "+DAYS[d][2];
 let toastT; function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("on"),2600);}
 const uid=()=>"u"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const byId=id=>S.items.find(x=>x.id===id);
-const slot=(d,p)=>S.items.filter(x=>x.day===d&&x.part===p).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
+const slot=(d,p)=>items().filter(x=>x.day===d&&x.part===p).sort((a,b)=>(a.time||"99").localeCompare(b.time||"99"));
 
 // ---------- nav ----------
 const TABS=[
@@ -534,7 +594,7 @@ function viewCal(){
 }
 function viewIdeas(){
   const q=ui.q.toLowerCase();
-  const xs=S.items.filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
+  const xs=items().filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
   let h=`<p class="info">Suggestions that are not in the daily plan yet. Add any of them to a day.</p>
   <label class="searchbar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5.3-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input id="q" type="search" placeholder="Search ideas" value="${esc(ui.q)}" aria-label="Search ideas"></label>
   <div class="chips">`+[["all","All"],...Object.entries(CATS)].map(([k,l])=>`<button class="chip" aria-pressed="${ui.cat===k}" data-cat="${k}">${l}</button>`).join("")+`</div>
@@ -561,7 +621,7 @@ function placeCard(p){
     </div></div></div>`;
 }
 function viewEat(){
-  const saved=S.places.filter(p=>p.src==="maps"), mine=S.places.filter(p=>p.src==="mine"), sug=S.places.filter(p=>p.src==="suggested");
+  const saved=places().filter(p=>p.src==="maps"), mine=places().filter(p=>p.src==="mine"), sug=places().filter(p=>p.src==="suggested");
   const form=`<details class="more" ${ui.addOpen?"open":""}><summary>Add a place to eat</summary>
   <form class="add" id="addPlace">
     <label class="tf full"><input id="ap-name" required maxlength="80" placeholder=" "><span>Name</span></label>
@@ -573,7 +633,7 @@ function viewEat(){
   </form></details>`;
   let h=`<div class="gm"><p>Your Google Maps list <b>Places to eat</b> is the source. To add a place from Maps: open it there, tap Share, copy the link and paste it below. To put a place from here into Maps: tap Save in Google Maps on its card and save it to the list.</p>
   <div class="actions"><a class="btn small" href="${GM_LIST}" target="_blank" rel="noopener">Open list in Google Maps</a></div></div>`+form;
-  if(mine.length) h+=`<section class="part"><h3>Added here</h3><p class="info">Only on this phone until you save them in Google Maps or share a plan code.</p><div class="list">${mine.map(placeCard).join("")}</div></section>`;
+  if(mine.length) h+=`<section class="part"><h3>Added here</h3><p class="info">Shared with both of you here. Not in Google Maps until you save them there.</p><div class="list">${mine.map(placeCard).join("")}</div></section>`;
   h+=`<section class="part"><h3>Saved in Google Maps</h3><p class="info">From your Places to eat list, Rome only, as of 26 Dec. Nearest to home first.</p><div class="list">`+(saved.length?saved.map(placeCard).join(""):`<div class="empty">No saved places left.</div>`)+`</div></section>`;
   h+=`<section class="part"><h3>Suggestions</h3><div class="info amber">General suggestions, not from your Google Maps. Check holiday opening days before you go.</div><div class="list">${sug.map(placeCard).join("")}</div></section>`;
   return h;
@@ -585,31 +645,52 @@ const TIBER=[[41.935,12.467],[41.921,12.466],[41.914,12.470],[41.9117,12.4735],[
 const LABELS=[["Vaticano",41.9045,12.447],["Centro",41.8965,12.479],["Trastevere",41.886,12.462],["Testaccio",41.874,12.478],["Villa Borghese",41.917,12.484],["Termini",41.903,12.506],["Appia Antica",41.862,12.512]];
 function mapPoints(){
   const pts=[];
-  if(ui.mapf!=="food") S.items.filter(x=>x.lat&&(ui.mapf==="all"||(ui.mapf==="plan"?x.day!==null:x.day===null))).forEach(x=>pts.push({k:"i:"+x.id,lat:x.lat,lng:x.lng,title:x.title,c:x.day!==null?"#1A73E8":"#8AB4F8"}));
-  if(ui.mapf==="all"||ui.mapf==="food") S.places.filter(p=>p.lat).forEach(p=>pts.push({k:"p:"+p.id,lat:p.lat,lng:p.lng,title:p.name,c:"#E8910C"}));
+  if(ui.mapf!=="food") items().filter(x=>x.lat&&(ui.mapf==="all"||(ui.mapf==="plan"?x.day!==null:x.day===null))).forEach(x=>pts.push({k:"i:"+x.id,lat:x.lat,lng:x.lng,title:x.title,c:x.day!==null?"#1A73E8":"#8AB4F8"}));
+  if(ui.mapf==="all"||ui.mapf==="food") places().filter(p=>p.lat).forEach(p=>pts.push({k:"p:"+p.id,lat:p.lat,lng:p.lng,title:p.name,c:"#E8910C"}));
   return pts;
 }
 function viewMap(){
   const pts=mapPoints();
   let h=`<div class="chips">`+[["all","Everything"],["plan","In the plan"],["ideas","Ideas"],["food","Food"]].map(([k,l])=>`<button class="chip" aria-pressed="${ui.mapf===k}" data-mapf="${k}">${l}</button>`).join("")+`</div>
-  <div class="mapbox"><svg viewBox="0 0 ${MW.toFixed(0)} ${MH.toFixed(0)}" role="img" aria-label="Sketch map of Rome with pins">
+  `+(useLeaflet()?`<div class="mapbox"><div id="lmap"></div></div>
+  <div class="legend"><span><i style="background:#17212F"></i>Home</span><span><i style="background:#1A73E8"></i>In the plan</span><span><i style="background:#8AB4F8"></i>Idea</span><span><i style="background:#E8910C"></i>Food</span></div>`:`<div class="mapbox"><svg viewBox="0 0 ${MW.toFixed(0)} ${MH.toFixed(0)}" role="img" aria-label="Sketch map of Rome with pins">
   <polyline points="${TIBER.map(([a,b])=>X(b).toFixed(0)+","+Y(a).toFixed(0)).join(" ")}" fill="none" stroke="#BBD3F5" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
   ${LABELS.map(([t,a,b])=>`<text x="${X(b).toFixed(0)}" y="${Y(a).toFixed(0)}" font-size="17" fill="#8090A4" text-anchor="middle" font-family="Roboto,sans-serif">${t}</text>`).join("")}
   ${pts.map(p=>`<circle class="pin" data-pin="${p.k}" cx="${X(p.lng).toFixed(0)}" cy="${Y(p.lat).toFixed(0)}" r="${ui.sel===p.k?13:9}" fill="${p.c}" ${ui.sel===p.k?'stroke="#17212F" stroke-width="3"':""}><title>${esc(p.title)}</title></circle>`).join("")}
   <g transform="translate(${X(HOME.lng).toFixed(0)},${Y(HOME.lat).toFixed(0)})"><circle r="13" fill="#17212F" stroke="#fff" stroke-width="3"/><path d="M-6 1 0-5l6 6v5h-4v-4h-4v4h-4z" fill="#fff"/><title>Home, Via Alessandria</title></g>
   </svg></div>
-  <div class="legend"><span><i style="background:#17212F"></i>Home</span><span><i style="background:#1A73E8"></i>In the plan</span><span><i style="background:#8AB4F8"></i>Idea</span><span><i style="background:#E8910C"></i>Food</span><span>Sketch only: river and pins, no streets. Tap a pin.</span></div>`;
+  <div class="legend"><span><i style="background:#17212F"></i>Home</span><span><i style="background:#1A73E8"></i>In the plan</span><span><i style="background:#8AB4F8"></i>Idea</span><span><i style="background:#E8910C"></i>Food</span><span>Sketch only: river and pins, no streets. Tap a pin.</span></div>`);
   if(ui.sel){
     const [t,id]=ui.sel.split(":");
-    if(t==="i"&&byId(id)) h+=itemCard(byId(id),{showWhen:true});
-    const p=S.places.find(x=>x.id===id); if(t==="p"&&p) h+=placeCard(p);
+    if(t==="i"&&byId(id)&&!byId(id).del) h+=itemCard(byId(id),{showWhen:true});
+    const p=places().find(x=>x.id===id); if(t==="p"&&p) h+=placeCard(p);
   }
   return h;
+}
+const useLeaflet=()=>!!window.L&&!ui.noTiles;
+let lmap=null;
+function drawLeaflet(){
+  const el=document.getElementById("lmap"); if(!el) return;
+  if(lmap){ui.mapView={c:lmap.getCenter(),z:lmap.getZoom()};lmap.remove();lmap=null;}
+  lmap=L.map(el,{zoomControl:true,attributionControl:true});
+  const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(lmap);
+  let loaded=false; tiles.on("tileload",()=>loaded=true);
+  tiles.on("tileerror",()=>{ if(!loaded&&!ui.noTiles){ui.noTiles=true; if(lmap){lmap.remove();lmap=null;} render();} });
+  const pts=mapPoints(), ll=[[HOME.lat,HOME.lng]];
+  pts.forEach(p=>{
+    const sel=ui.sel===p.k; ll.push([p.lat,p.lng]);
+    L.circleMarker([p.lat,p.lng],{radius:sel?12:8,color:sel?"#17212F":"#fff",weight:sel?3:2,fillColor:p.c,fillOpacity:1})
+      .addTo(lmap).bindTooltip(p.title).on("click",()=>{ui.sel=p.k;render();});
+  });
+  L.circleMarker([HOME.lat,HOME.lng],{radius:10,color:"#fff",weight:3,fillColor:"#17212F",fillOpacity:1}).addTo(lmap).bindTooltip("Home, Via Alessandria");
+  if(ui.mapView) lmap.setView(ui.mapView.c,ui.mapView.z); else lmap.fitBounds(ll,{padding:[24,24]});
 }
 function render(){
   renderNav();
   $("#view").dataset.tab=ui.tab;
+  if(lmap&&ui.tab!=="map"){ui.mapView={c:lmap.getCenter(),z:lmap.getZoom()};lmap.remove();lmap=null;}
   $("#view").innerHTML={plan:viewPlan,cal:viewCal,ideas:viewIdeas,eat:viewEat,map:viewMap}[ui.tab]();
+  if(ui.tab==="map"&&useLeaflet()) drawLeaflet();
 }
 
 // ---------- dialogs ----------
@@ -631,17 +712,17 @@ function openMove(id,preset){
     if(t.dataset.d!==undefined){d=t.dataset.d==="none"?null:+t.dataset.d; x.time=tm; draw();}
     else if(t.dataset.p!==undefined){p=+t.dataset.p; x.time=tm; draw();}
     else if(t.dataset.act==="cancel") dlg.close();
-    else if(t.dataset.act==="del"){S.items=S.items.filter(i=>i.id!==id);S.deleted.push(id);save();dlg.close();render();toast("Deleted");}
-    else if(t.dataset.act==="ok"){x.day=d;x.part=d===null?0:p;x.time=d===null?"":tm;save();dlg.close();render();toast(d===null?"Moved back to Ideas":"Moved to "+dayName(d)+", "+PARTS[p].toLowerCase());}
+    else if(t.dataset.act==="del"){x.del=true;touch("items",x);dlg.close();render();toast("Deleted");}
+    else if(t.dataset.act==="ok"){x.day=d;x.part=d===null?0:p;x.time=d===null?"":tm;touch("items",x);dlg.close();render();toast(d===null?"Moved back to Ideas":"Moved to "+dayName(d)+", "+PARTS[p].toLowerCase());}
   };
   dlg.showModal();
 }
 function openPick(d,p){
-  const xs=S.items.filter(x=>x.day===null);
+  const xs=items().filter(x=>x.day===null);
   dlg.innerHTML=`<h2>Add to ${dayName(d)}, ${PARTS[p].toLowerCase()}</h2><div class="sec">Ideas</div><div class="pick">`+(xs.length?xs.map(x=>`<button data-add="${x.id}">${esc(x.title)}</button>`).join(""):`<div class="empty">No ideas left.</div>`)+`</div><div class="row"><button class="btn text" data-act="cancel">Close</button></div>`;
   dlg.onclick=e=>{
     const t=e.target.closest("button"); if(!t) return;
-    if(t.dataset.add){const x=byId(t.dataset.add);x.day=d;x.part=p;save();dlg.close();render();toast("Added to "+dayName(d));}
+    if(t.dataset.add){const x=byId(t.dataset.add);x.day=d;x.part=p;touch("items",x);dlg.close();render();toast("Added to "+dayName(d));}
     else dlg.close();
   };
   dlg.showModal();
@@ -654,30 +735,26 @@ function planText(){
   });
   return out;
 }
-const enc=o=>btoa(unescape(encodeURIComponent(JSON.stringify(o))));
-const dec=s=>JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
 function openShare(){
-  dlg.innerHTML=`<h2>Share the plan</h2>
-  <p class="note">Each phone keeps its own copy of the plan. To pass your changes on, copy the plan code, send it in a message, and the other person pastes it here.</p>
-  <div class="row" style="justify-content:flex-start;margin-top:12px"><button class="btn primary" data-act="text">Copy plan as text</button><button class="btn ghost" data-act="code">Copy plan code</button></div>
-  <div class="sec">Load a plan code</div><textarea id="sh-code" placeholder="Paste a plan code here" aria-label="Plan code"></textarea>
-  <div class="row"><button class="btn danger" data-act="reset">Reset to original plan</button><span style="flex:1"></span><button class="btn text" data-act="cancel">Close</button><button class="btn primary" data-act="load">Load code</button></div>`;
+  dlg.innerHTML=`<h2>Share</h2>
+  <p class="note">${online?"Live sync is on. Whatever either of you changes shows up on the other phone within a few seconds.":"This copy is not syncing right now. Changes are kept on this device and sent when the connection is back. Live sync only works on the web address below."}</p>
+  <p class="note" style="overflow-wrap:anywhere"><b>${SITE}</b></p>
+  <div class="row" style="justify-content:flex-start;margin-top:16px"><button class="btn primary" data-act="link">Copy link</button><button class="btn ghost" data-act="text">Copy plan as text</button></div>
+  <div class="row"><button class="btn danger" data-act="reset">Reset plan for everyone</button><span style="flex:1"></span><button class="btn text" data-act="cancel">Close</button></div>`;
   let armed=false;
   dlg.onclick=async e=>{
     const t=e.target.closest("button"); if(!t) return; const a=t.dataset.act;
     if(a==="cancel") dlg.close();
-    else if(a==="text"||a==="code"){
-      const txt=a==="text"?planText():enc(S);
-      try{await navigator.clipboard.writeText(txt);toast("Copied");}
-      catch(err){$("#sh-code").value=txt;$("#sh-code").select();toast("Select and copy the text in the box");}
-    }
-    else if(a==="load"){
-      try{const o=dec($("#sh-code").value); if(!Array.isArray(o.items)) throw 0; S={items:o.items,places:o.places||[],deleted:o.deleted||[]};mergeSeeds();save();dlg.close();render();toast("Plan loaded");}
-      catch(err){toast("That code is not valid. Copy it again in full.");}
+    else if(a==="link"||a==="text"){
+      try{await navigator.clipboard.writeText(a==="link"?SITE:planText());toast(a==="link"?"Link copied":"Plan copied");}
+      catch(err){toast("Copying is blocked here. Select the address above.");}
     }
     else if(a==="reset"){
       if(!armed){armed=true;t.textContent="Tap again to reset";return;}
-      S={items:[],places:[],deleted:[]};mergeSeeds();save();dlg.close();render();toast("Plan reset");
+      const now=Date.now(), seedI=new Map(SEED.map(x=>[x.id,x])), seedP=new Map([...SAVED,...SUGGESTED].map(x=>[x.id,x]));
+      S.items=S.items.map(x=>seedI.has(x.id)?{...seedI.get(x.id),m:now}:{...x,del:true,m:now});
+      S.places=S.places.map(x=>seedP.has(x.id)?{...seedP.get(x.id),m:now}:{...x,del:true,m:now});
+      save();flush();dlg.close();render();toast("Plan reset");
     }
   };
   dlg.showModal();
@@ -692,31 +769,31 @@ $("#view").addEventListener("click",e=>{
   else if(ds.move) openMove(ds.move);
   else if(ds.pick){const [d,p]=ds.pick.split(",").map(Number);openPick(d,p);}
   else if(ds.cat){ui.cat=ds.cat;render();}
-  else if(ds.mapf){ui.mapf=ds.mapf;ui.sel=null;render();}
+  else if(ds.mapf){ui.mapf=ds.mapf;ui.sel=null;ui.mapView=null;render();}
   else if(ds.pin){ui.sel=ds.pin;render();}
   else if(ds.eat){
     const p=S.places.find(x=>x.id===ds.eat);
     const x={id:uid(),title:p.name,area:p.area,cat:"food",dur:"",note:p.note,lat:p.lat,lng:p.lng,day:null,part:0,time:"",done:false};
-    S.items.push(x);save();openMove(x.id,[ui.day,1]);
+    S.items.push(x);touch("items",x);openMove(x.id,[ui.day,1]);
   }
-  else if(ds.delplace){S.places=S.places.filter(x=>x.id!==ds.delplace);S.deleted.push(ds.delplace);save();render();toast("Place removed");}
+  else if(ds.delplace){const pl=S.places.find(x=>x.id===ds.delplace);pl.del=true;touch("places",pl);render();toast("Place removed");}
 });
 $("#view").addEventListener("change",e=>{
-  if(e.target.dataset.done){const x=byId(e.target.dataset.done);x.done=e.target.checked;save();render();}
+  if(e.target.dataset.done){const x=byId(e.target.dataset.done);x.done=e.target.checked;touch("items",x);render();}
 });
 $("#view").addEventListener("input",e=>{
   if(e.target.id==="q"){ui.q=e.target.value;const q=ui.q.toLowerCase();
-    const xs=S.items.filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
+    const xs=items().filter(x=>x.day===null&&(ui.cat==="all"||x.cat===ui.cat)&&(!q||(x.title+" "+x.area+" "+x.note).toLowerCase().includes(q)));
     $("#ideaList").innerHTML=xs.length?xs.map(x=>itemCard(x)).join(""):`<div class="empty">No ideas match.</div>`;}
 });
 $("#view").addEventListener("submit",e=>{
   e.preventDefault();
   if(e.target.id==="addItem"){
-    S.items.push({id:uid(),title:$("#ai-title").value.trim(),area:$("#ai-area").value.trim(),cat:$("#ai-cat").value,dur:"",note:$("#ai-note").value.trim(),lat:null,lng:null,day:null,part:0,time:"",done:false});
-    save();render();toast("Added to ideas");
+    const x={id:uid(),title:$("#ai-title").value.trim(),area:$("#ai-area").value.trim(),cat:$("#ai-cat").value,dur:"",note:$("#ai-note").value.trim(),lat:null,lng:null,day:null,part:0,time:"",done:false};
+    S.items.push(x);touch("items",x);render();toast("Added to ideas");
   }else if(e.target.id==="addPlace"){
-    S.places.push({id:uid(),name:$("#ap-name").value.trim(),area:$("#ap-area").value.trim(),kind:$("#ap-kind").value.trim()||"Food",note:$("#ap-note").value.trim(),url:$("#ap-url").value.trim(),lat:null,lng:null,src:"mine"});
-    save();render();toast("Place added");
+    const x={id:uid(),name:$("#ap-name").value.trim(),area:$("#ap-area").value.trim(),kind:$("#ap-kind").value.trim()||"Food",note:$("#ap-note").value.trim(),url:$("#ap-url").value.trim(),lat:null,lng:null,src:"mine"};
+    S.places.push(x);touch("places",x);render();toast("Place added");
   }
 });
 document.addEventListener("pointerdown",e=>{
@@ -727,7 +804,7 @@ document.addEventListener("pointerdown",e=>{
   i.className="ripple"; i.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;
   t.appendChild(i); setTimeout(()=>i.remove(),500);
 });
-load();render();
+load();render();connect();
 </script>
 </body>
 </html>
