@@ -288,6 +288,23 @@ dialog textarea:focus{box-shadow:inset 0 0 0 2px var(--md-sys-color-primary)}
 .gm{display:flex;flex-direction:column;gap:12px;background:var(--md-sys-color-surface-container-low);border-radius:var(--md-sys-shape-corner-large);padding:16px}
 .gm p{margin:0;font-size:14.5px;color:var(--md-sys-color-on-surface-variant)}
 .gm .actions{margin:0}
+/* wide screens (Mac): use the full width, multi-column */
+@media (min-width:900px){
+  header{padding-left:40px;padding-right:40px}
+  main{padding:8px 40px 40px}
+  .wrap{max-width:none}
+  .wrap[data-tab="plan"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;align-items:start}
+  .wrap[data-tab="plan"]>.daybar,.wrap[data-tab="plan"]>.dayhead{grid-column:1/-1}
+  .wrap[data-tab="ideas"] .list,.wrap[data-tab="eat"] .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;align-items:start}
+  .wrap[data-tab="map"]{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(320px,1fr);gap:24px;align-items:start}
+  .wrap[data-tab="map"]>.chips,.wrap[data-tab="map"]>.legend{grid-column:1/-1}
+  .mapbox svg{max-height:calc(100vh - 260px)}
+  form.add,.searchbar,.gm{max-width:760px}
+  .cal{font-size:14px;gap:8px;grid-template-columns:64px repeat(3,minmax(0,1fr))}
+  .cal .cell{flex-direction:row;flex-wrap:wrap;align-content:flex-start;padding:8px;gap:6px}
+  .cal .ev{font-size:13.5px;padding:8px 12px}
+  .cal .add{margin:0 0 0 auto}
+}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -591,6 +608,7 @@ function viewMap(){
 }
 function render(){
   renderNav();
+  $("#view").dataset.tab=ui.tab;
   $("#view").innerHTML={plan:viewPlan,cal:viewCal,ideas:viewIdeas,eat:viewEat,map:viewMap}[ui.tab]();
 }
 
