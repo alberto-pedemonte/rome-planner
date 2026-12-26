@@ -326,6 +326,10 @@ main.mapmode .wrap{max-width:none;height:100%;display:block}
 .mapcard .x:active{background:var(--md-sys-color-surface-container-highest)}
 .mapfull .leaflet-bottom{margin-bottom:0}
 @media (min-width:900px){.mapcard{left:auto;right:24px;bottom:24px;width:400px} .mapchips{padding-left:40px}}
+.leaflet-tooltip.pinlabel{background:var(--md-sys-color-inverse-surface);color:var(--md-sys-color-inverse-on-surface);border:0;border-radius:var(--md-sys-shape-corner-small);padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,.3);font:400 12.5px/1.35 var(--md-label);white-space:normal;width:max-content;max-width:240px;text-align:left}
+.leaflet-tooltip.pinlabel::before{border-top-color:var(--md-sys-color-inverse-surface)}
+.pinlabel b{display:block;font:500 14px/1.3 var(--md-label)}
+.pinlabel span{display:block;opacity:.85}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -695,6 +699,19 @@ function viewMap(){
   return h;
 }
 const useLeaflet=()=>!!window.L&&!ui.noTiles;
+// addresses: the ones Google Maps gave for the saved places, otherwise looked up from OpenStreetMap by coordinates
+const ADDR={g4:"Via Benaco, 13, 00199 Roma",g5:"Viale Eritrea, 142, 00199 Roma",g6:"Via Tripolitania, 186, 00199 Roma",g8:"Via dello Statuto, 60, 00185 Roma",g10:"Via dei Chiavari, 34, 00186 Roma",g11:"Piazza della Cancelleria, 74, 00186 Roma",g14:"Via del Pellegrino, 117, 00186 Roma",g16:"Via Arenula, 50, 00186 Roma",g17:"Via dei Vascellari, 29, 00153 Roma",g18:"Via Angelo Bargoni, 10-18, 00153 Roma",g20:"Via Galvani, 24a, 00153 Roma",g21:"Via di Monte Testaccio, 97, 00153 Roma",g22:"Via Giovanni da Empoli, 5, 00154 Roma",g23:"Largo delle Sette Chiese, 2, 00145 Roma"};
+const addrCache={};
+async function addressOf(p){
+  const id=p.k.split(":")[1]; if(ADDR[id]) return ADDR[id]; if(addrCache[p.k]) return addrCache[p.k];
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=it&lat=${p.lat}&lon=${p.lng}`);
+    const a=(await r.json()).address||{};
+    const street=a.road||a.pedestrian||a.square||a.footway||a.park||a.neighbourhood||"";
+    const out=[street+(a.house_number?", "+a.house_number:""),[a.postcode,a.city||a.town||"Roma"].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+    return addrCache[p.k]=out||"";
+  }catch(e){return "";}
+}
 let lmap=null;
 function drawLeaflet(){
   const el=document.getElementById("lmap"); if(!el) return;
@@ -706,8 +723,14 @@ function drawLeaflet(){
   const pts=mapPoints(), ll=[[HOME.lat,HOME.lng]];
   pts.forEach(p=>{
     const sel=ui.sel===p.k; ll.push([p.lat,p.lng]);
-    L.circleMarker([p.lat,p.lng],{radius:sel?12:8,color:sel?"#17212F":"#fff",weight:sel?3:2,fillColor:p.c,fillOpacity:1})
-      .addTo(lmap).bindTooltip(p.title).on("click",e=>{L.DomEvent.stopPropagation(e);ui.sel=p.k;render();});
+    const mk=L.circleMarker([p.lat,p.lng],{radius:sel?12:8,color:sel?"#17212F":"#fff",weight:sel?3:2,fillColor:p.c,fillOpacity:1})
+      .addTo(lmap).on("click",e=>{L.DomEvent.stopPropagation(e);ui.sel=p.k;render();});
+    if(!sel) mk.bindTooltip(p.title);
+    else{
+      const label=a=>`<b>${esc(p.title)}</b><span>${a===null?"Looking up address…":esc(a||"Address not found")}</span>`;
+      mk.bindTooltip(label(null),{permanent:true,direction:"top",offset:[0,-12],className:"pinlabel",interactive:false}).openTooltip();
+      const m=lmap; addressOf(p).then(a=>{ if(lmap===m) mk.setTooltipContent(label(a)); });
+    }
   });
   L.circleMarker([HOME.lat,HOME.lng],{radius:10,color:"#fff",weight:3,fillColor:"#17212F",fillOpacity:1}).addTo(lmap).bindTooltip("Home, Via Alessandria");
   if(ui.mapView) lmap.setView(ui.mapView.c,ui.mapView.z); else lmap.fitBounds(ll,{paddingTopLeft:[24,64],paddingBottomRight:[24,24]});
